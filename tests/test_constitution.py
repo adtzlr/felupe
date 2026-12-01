@@ -414,6 +414,27 @@ def test_umat_hyperelastic_statevars(close_figs=True):
             plt.close(ax.get_figure())
 
 
+def test_umat_hyperelastic_ogden_roxburgh_material():
+    r, x = pre(sym=False, add_identity=True)
+    F = x[0]
+    statevars = np.zeros((1, *F.shape[-2:]))
+
+    umat = fem.Hyperelastic(
+        fem.ogden_roxburgh,
+        material=fem.mooney_rivlin,
+        r=3,
+        m=1,
+        beta=0.1,
+        C10=0.4,
+        C01=0.1,
+        nstatevars=1,
+    )
+    assert "mu" not in umat.kwargs
+
+    umat.gradient([F, statevars])
+    umat.hessian([F, statevars])
+
+
 def test_umat_hyperelastic(tmp_path, close_figs=True):
     r, x = pre(sym=False, add_identity=True)
     F = x[0]

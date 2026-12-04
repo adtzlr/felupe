@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Added
+- Add `mechanics.EvaluateSolidBody(solid)` with docstrings, LaTeX formulas, and examples for evaluating the first Piola-Kirchhoff stress, elasticity tensor, Cauchy stress, and Kirchhoff stress of a solid body (#727). `SolidBody.evaluate` and `SolidBodyNearlyIncompressible.evaluate` use this class to document their methods in the API reference.
+
 ### Fixed
 - Don't pass `mu=0`, the default parameter of `neo_hooke()`, to other materials of `Hyperelastic(ogden_roxburgh, material=...)`. The parameters of the chosen material have to be given. Before, materials without a parameter `mu`, e.g. `mooney_rivlin()` or `yeoh()`, raised a `TypeError` (#1302).
 - Assemble the `items` of `ContactRigidPlane` and `ContactRigidCylinder` with their own fields, `item.assemble.matrix()`, if they have no stiffness matrix for the evaluation of the stiffness-based multipliers (#1313). Before, the items were assembled with the field of the contact. This raised an `AttributeError` if the field of the contact was not the field of the item, e.g. a merged field with a `RegionVertex` of the center-point, and the field of a solid body was replaced by the field of the contact.

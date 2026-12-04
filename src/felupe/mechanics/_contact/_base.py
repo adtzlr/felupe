@@ -73,7 +73,8 @@ class ContactRigidBase(ABC):
         0.1.
     items : list or None, optional
         A list of items to be considered for the evaluation of the mean stiffness-based
-        multipliers. Default is None.
+        multipliers. An item without a stiffness matrix is assembled with its own
+        field. Default is None.
     multiplier_update : str, optional
         The update of the mean stiffness-based multipliers, either ``"increment"``,
         ``"iteration"`` or ``"once"``. Default is ``"increment"``.
@@ -368,7 +369,8 @@ class ContactRigidBase(ABC):
 
             for item in self.items:
                 if item.results.stiffness is None:
-                    _ = item.assemble.matrix(self.field)
+                    # assemble the item with its own field
+                    _ = item.assemble.matrix()
 
                 values = item.results.stiffness[rows, cols]
                 blocks += np.asarray(values).reshape(shape)

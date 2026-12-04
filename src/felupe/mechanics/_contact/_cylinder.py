@@ -44,7 +44,8 @@ class ContactRigidCylinder(ContactRigidBase):
     items : list or None, optional
         A list of items to be considered for the evaluation of the mean stiffness-based
         multipliers. If None, the multipliers are not based on the mean stiffness.
-        Default is None.
+        An item without a stiffness matrix is assembled with its own field. Default is
+        None.
     multiplier_update : str, optional
         The update of the mean stiffness-based multipliers, either ``"increment"``
         (once per increment, based on the stiffness of the last converged increment),

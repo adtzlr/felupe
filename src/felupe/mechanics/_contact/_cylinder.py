@@ -48,10 +48,12 @@ class ContactRigidCylinder(ContactRigidBase):
         None.
     multiplier_update : str, optional
         The update of the mean stiffness-based multipliers, either ``"increment"``
-        (once per increment, based on the stiffness of the last converged increment),
-        ``"iteration"`` (in each evaluation, i.e. in each Newton-iteration, without
-        linearization) or ``"once"`` (only on the first evaluation). Default is
-        ``"increment"``. Without ``items``, the multipliers are constant.
+        (after each converged increment, for the next increment), ``"iteration"`` (in
+        each evaluation, i.e. in each Newton-iteration, without linearization) or
+        ``"once"`` (only on the first evaluation). Default is ``"increment"``. Without
+        ``items``, the multipliers are constant. See the notes of
+        :class:`~felupe.ContactRigidPlane` for the stiffness matrices of the items,
+        which are used.
     symmetric : bool, optional
         A flag to return the symmetric part of the stiffness matrix. The consistent
         stiffness matrix of frictional contact is not symmetric. Default is False.

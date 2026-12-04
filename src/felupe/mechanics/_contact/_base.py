@@ -15,6 +15,32 @@ ContactTrial = namedtuple(
 )
 
 
+class ContactResults(Results):
+    """The results of a rigid contact. After a converged increment, the trial state
+    variables are accepted and the contact is notified by a callback, e.g. to evaluate
+    the stiffness-based multipliers of the converged increment.
+
+    Parameters
+    ----------
+    converged : callable
+        A function without arguments, which is called after the trial state variables
+        are accepted.
+    **kwargs : dict, optional
+        Optional keyword arguments for :class:`~felupe.mechanics.Results`.
+    """
+
+    def __init__(self, converged, **kwargs):
+        super().__init__(**kwargs)
+        self._converged = converged
+
+    def update_statevars(self):
+        updated = self._statevars is not None
+        super().update_statevars()
+
+        if updated:
+            self._converged()
+
+
 def _assemble_vector(dof, dof_center, forces, size, dtype):
     "Assemble the forces (m, dim) of the points and the reaction of the center-point."
 
@@ -76,8 +102,9 @@ class ContactRigidBase(ABC):
         multipliers. An item without a stiffness matrix is assembled with its own
         field. Default is None.
     multiplier_update : str, optional
-        The update of the mean stiffness-based multipliers, either ``"increment"``,
-        ``"iteration"`` or ``"once"``. Default is ``"increment"``.
+        The update of the mean stiffness-based multipliers, either ``"increment"``
+        (after each converged increment, for the next increment), ``"iteration"`` or
+        ``"once"``. Default is ``"increment"``.
     symmetric : bool, optional
         A flag to return the symmetric part of the stiffness matrix. Default is False.
     elastic_slip : float or None, optional
@@ -228,11 +255,10 @@ class ContactRigidBase(ABC):
 
         self.curvature = curvature
 
-        # the converged state variables, for which the multipliers were evaluated
-        self._multipliers_statevars = None
-
         self.assemble = Assemble(vector=self._vector, matrix=self._matrix)
-        self.results = Results(stress=False, elasticity=False)
+        self.results = ContactResults(
+            converged=self._converged, stress=False, elasticity=False
+        )
 
         # differences of undeformed coordinates between points in potential contact
         # and center-point (initial gap vectors)
@@ -297,7 +323,9 @@ class ContactRigidBase(ABC):
         dict
             A dict with copies of the state variables of the last converged increment
             (the gap vectors, the reference gap vectors of the tangential (frictional)
-            contact and the mask of active contact points) and the multipliers.
+            contact and the mask of active contact points) and the multipliers (with
+            ``multiplier_update="increment"``, the multipliers of the next increment,
+            evaluated after the last converged increment).
 
         Notes
         -----
@@ -332,9 +360,8 @@ class ContactRigidBase(ABC):
         self.results.active = statevars["active"].copy()
         self.results.slip = np.zeros(len(self.points), dtype=bool)
 
-        # multipliers which are updated per increment are re-evaluated
+        # the multipliers of the converged increment
         self.multipliers = checkpoint["multipliers"]
-        self._multipliers_statevars = None
 
         # reset force and stiffness
         self.results.force = None
@@ -391,20 +418,25 @@ class ContactRigidBase(ABC):
         )
 
     def _update_multipliers(self):
-        "Evaluate the multipliers, depending on the multiplier update."
+        """Return the multipliers of an evaluation. They are evaluated on the first
+        evaluation and, with ``multiplier_update="iteration"``, on each evaluation."""
 
-        statevars = self.results.statevars
-
-        update = self.multipliers is None or self.multiplier_update == "iteration"
-
-        if self.multiplier_update == "increment":
-            update = update or (self._multipliers_statevars is not statevars)
-
-        if update:
+        if self.multipliers is None or self.multiplier_update == "iteration":
             self.multipliers = self.contact_multipliers()
-            self._multipliers_statevars = statevars
 
         return self.multipliers
+
+    def _converged(self):
+        """Evaluate the multipliers of a converged increment, with
+        ``multiplier_update="increment"``. This is called by
+        ``results.update_statevars()``, i.e. the multipliers are evaluated with the
+        stiffness matrices, which the items have at the end of the increment. They are
+        stored in the state of the contact, i.e. the next increment (and a copy or a
+        :meth:`checkpoint` of the contact) doesn't need the stiffness matrices of the
+        items."""
+
+        if self.multiplier_update == "increment" and self.items is not None:
+            self.multipliers = self.contact_multipliers()
 
     @staticmethod
     def _tangential(w, n, projection, curvature):
@@ -447,7 +479,7 @@ class ContactRigidBase(ABC):
         force = np.zeros((m, dim), dtype=dtype)
         stiffness = np.zeros((m, dim, dim), dtype=dtype)
 
-        # multipliers (evaluated on the first evaluation within an increment)
+        # multipliers (constant within an increment, except for "iteration")
         multipliers = self._update_multipliers()
         lambda_n = multipliers.normal
         lambda_t = multipliers.tangential

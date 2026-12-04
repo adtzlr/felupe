@@ -1195,8 +1195,31 @@ def test_cutback_contact_friction():
     evaluate(normal, tangential, plugins=[cutback], stiffness_based=True)
     assert max(cutback.cutbacks) == 0
 
+    # a failed attempt with stiffness-based multipliers, which are evaluated after a
+    # converged increment (default): the multipliers of the converged increment are
+    # restored, i.e. the results are identical to explicit substeps
+    tangential = np.array([0, 0, 0.2, 0.4])
+    cutback = fem.CutbackPlugin()
+    failing = FailingNewton(calls=[2], iteration=1)
+    field, contact = evaluate(
+        normal, tangential, plugins=[failing, cutback], stiffness_based=True
+    )
+
+    assert len(failing.raised) == 1
+    assert cutback.load_factors[-2] == [0.5, 1.0]
+
+    field_ref, contact_ref = evaluate(
+        refine(normal, cutback.load_factors),
+        refine(tangential, cutback.load_factors),
+        stiffness_based=True,
+    )
+    assert_same_history(contact.history, contact_ref.history)
+    assert_equal(field, contact, field_ref, contact_ref)
+    assert contact.multipliers == contact_ref.multipliers
+
     # the Newton-Raphson method does not converge for a large tangential movement
     # with stiffness-based multipliers, which are updated in each iteration
+    tangential = np.array([0, 0, 0.5, 1.0])
     with pytest.raises(
         fem.NewtonConvergenceError, match="Maximum number of iterations"
     ):

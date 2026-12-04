@@ -488,6 +488,75 @@ def test_contact_multipliers_merged_field():
     assert solid.field is field_body
 
 
+def test_contact_multipliers_state():
+    """The multipliers of a converged increment are stored in the state of the
+    contact, i.e. the next increment doesn't need the stiffness matrices of the
+    items."""
+
+    def model():
+        mesh = fem.Cube(n=4)
+        mesh.add_points([0.5, 0.5, 1.0])
+        displacement = fem.Field(fem.RegionHexahedron(mesh), dim=3)
+        field = fem.FieldContainer([displacement])
+        solid = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=5.0), field)
+        contact = fem.ContactRigidPlane(
+            field,
+            points=np.arange(mesh.npoints - 1)[mesh.z[:-1] == 1],
+            centerpoint=-1,
+            normal=[0, 0, -1],
+            friction=0.3,
+            items=[solid],
+        )
+        center = np.zeros(mesh.npoints, dtype=bool)
+        center[-1] = True
+        boundaries = {
+            "bottom": fem.Boundary(displacement, fz=0),
+            "z": fem.Boundary(displacement, mask=center, skip=(1, 1, 0)),
+            "x": fem.Boundary(displacement, mask=center, skip=(0, 1, 1)),
+            "y": fem.Boundary(displacement, mask=center, skip=(1, 0, 1)),
+        }
+        press = fem.Step(
+            [solid, contact],
+            ramp={boundaries["z"]: fem.math.linsteps([0, -0.1], num=2)},
+            boundaries=boundaries,
+        )
+        drag = fem.Step(
+            [solid, contact],
+            ramp={boundaries["x"]: fem.math.linsteps([0, 0.2], num=2)},
+            boundaries=boundaries,
+        )
+        return field, solid, contact, press, drag
+
+    # reference: the stiffness matrix of the solid body is kept
+    field_ref, solid_ref, contact_ref, press, drag = model()
+    fem.Job(steps=[press, drag]).evaluate(verbose=0)
+
+    # the stiffness matrix of the solid body is dropped after the first step
+    field, solid, contact, press, drag = model()
+    fem.Job(steps=[press]).evaluate(verbose=0)
+
+    # the multipliers were evaluated after the last converged increment
+    multipliers = contact.multipliers
+    assert multipliers == contact.contact_multipliers()
+
+    solid.results.stiffness = None
+    fem.Job(steps=[drag]).evaluate(x0=field, verbose=0)
+
+    assert np.all(contact.results.statevars["active"])
+    assert np.allclose(field[0].values, field_ref[0].values, rtol=1e-12, atol=1e-14)
+    assert contact.multipliers == contact_ref.multipliers
+
+    # the multipliers are updated after a converged increment, not before the next
+    multipliers = contact.multipliers
+    field[0].values[:-1] *= 1.5
+    solid.assemble.matrix()
+    contact.assemble.vector()
+    assert contact.multipliers is multipliers
+
+    contact.results.update_statevars()
+    assert contact.multipliers is not multipliers
+
+
 def cylinder_model(dim, friction, inside=False, **kwargs):
     "A cylinder contact with a converged state in contact and a trial state."
 
@@ -800,6 +869,7 @@ if __name__ == "__main__":
     test_contact_statevars()
     test_contact_multipliers()
     test_contact_multipliers_merged_field()
+    test_contact_multipliers_state()
     test_contact_cylinder_curvature()
     test_contact_cylinder_plane()
     test_contact_cylinder_errors()

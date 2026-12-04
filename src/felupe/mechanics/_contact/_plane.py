@@ -118,10 +118,11 @@ class ContactRigidPlane(ContactPlane, ContactRigidBase):
         None.
     multiplier_update : str, optional
         The update of the mean stiffness-based multipliers, either ``"increment"``
-        (once per increment, based on the stiffness of the last converged increment),
-        ``"iteration"`` (in each evaluation, i.e. in each Newton-iteration, without
-        linearization) or ``"once"`` (only on the first evaluation). Default is
-        ``"increment"``. Without ``items``, the multipliers are constant.
+        (after each converged increment, for the next increment), ``"iteration"`` (in
+        each evaluation, i.e. in each Newton-iteration, without linearization) or
+        ``"once"`` (only on the first evaluation). Default is ``"increment"``. Without
+        ``items``, the multipliers are constant. See the notes for the stiffness
+        matrices of the items, which are used.
     symmetric : bool, optional
         A flag to return the symmetric part of the stiffness matrix. The consistent
         stiffness matrix of frictional contact is not symmetric. Default is False.
@@ -282,9 +283,7 @@ class ContactRigidPlane(ContactPlane, ContactRigidBase):
     tangential stiffness of the diagonal blocks of the stiffness matrices of the items,
     evaluated at all points in potential contact, see Eq.
     :eq:`contact-multipliers`. Hence, the multipliers do not depend on the number of
-    active contact points. With the default ``multiplier_update="increment"``, the
-    multipliers are evaluated on the first evaluation within an increment and are kept
-    constant during the Newton-iterations.
+    active contact points.
 
     ..  math::
         :label: contact-multipliers
@@ -294,6 +293,28 @@ class ContactRigidPlane(ContactPlane, ContactRigidBase):
 
         \lambda_t &= \lambda_t^{\star}\ \frac{1}{n\ (d-1)} \sum_a \boldsymbol{K}_{aa}
             : \boldsymbol{P}_t
+
+    The stiffness matrices of the items are not assembled by the contact: the cached
+    stiffness matrices ``item.results.stiffness`` of the last assembly are used. An item
+    without a stiffness matrix is assembled with its own field.
+
+    * ``multiplier_update="increment"`` (default): the multipliers are evaluated after
+      each converged increment, when the trial state variables are accepted by
+      ``results.update_statevars()``. They are used for the next increment and are
+      constant during its Newton-iterations. The stiffness matrices of the items are
+      those of the last Newton-iteration of the converged increment, i.e. the
+      linearization at the unknowns before the last correction (the Newton-Raphson
+      method does not assemble the matrices for the converged unknowns). The
+      multipliers are stored in the state of the contact, see ``checkpoint()``, i.e.
+      the next increment, a copy or a restored checkpoint of the contact don't need the
+      stiffness matrices of the items. The multipliers of the first increment are
+      evaluated on its first evaluation.
+    * ``multiplier_update="once"``: the multipliers are evaluated on the first
+      evaluation, usually with the initial stiffness matrices of the items, and are
+      constant for the whole analysis.
+    * ``multiplier_update="iteration"``: the multipliers are evaluated in each
+      evaluation of the contact with the stiffness matrices of the items of the last
+      assembly. They are not linearized.
 
     Examples
     --------

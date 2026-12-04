@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Changed
+- Evaluate the stiffness-based multipliers of `ContactRigidPlane` and `ContactRigidCylinder` with `multiplier_update="increment"` (default) after a converged increment, when the trial state variables are accepted by `results.update_statevars()`, instead of on the first evaluation of the next increment (#1313). The multipliers are stored in the state of the contact (`contact.multipliers`, which is included in `checkpoint()`), i.e. the next increment, a copy or a restored checkpoint of the contact don't need the cached stiffness matrices of the items. The same stiffness matrices of the items are used, i.e. the results of a rigid plane are identical (for a rigid cylinder, the normal vectors of the multipliers are evaluated for the converged instead of the updated center-point). After a cutback, the restored multipliers of the converged increment are used, i.e. the results are identical to explicit substeps. Before, the multipliers were re-evaluated with the stiffness matrices of the failed attempt.
+
 ### Fixed
 - Don't pass `mu=0`, the default parameter of `neo_hooke()`, to other materials of `Hyperelastic(ogden_roxburgh, material=...)`. The parameters of the chosen material have to be given. Before, materials without a parameter `mu`, e.g. `mooney_rivlin()` or `yeoh()`, raised a `TypeError` (#1302).
 - Assemble the `items` of `ContactRigidPlane` and `ContactRigidCylinder` with their own fields, `item.assemble.matrix()`, if they have no stiffness matrix for the evaluation of the stiffness-based multipliers (#1313). Before, the items were assembled with the field of the contact. This raised an `AttributeError` if the field of the contact was not the field of the item, e.g. a merged field with a `RegionVertex` of the center-point, and the field of a solid body was replaced by the field of the contact.

@@ -1188,15 +1188,22 @@ def test_cutback_contact_friction():
     assert_equal(field, contact, field_ref, contact_ref)
 
     # a large tangential movement with stiffness-based multipliers converges without
-    # a cutback, if the multipliers are constant within an increment (default)
+    # a cutback, if the multipliers are constant within an increment
     tangential = np.array([0, 0, 0.5, 1.0])
 
-    cutback = fem.CutbackPlugin()
-    evaluate(normal, tangential, plugins=[cutback], stiffness_based=True)
-    assert max(cutback.cutbacks) == 0
+    for multiplier_update in ["increment", "once"]:
+        cutback = fem.CutbackPlugin()
+        evaluate(
+            normal,
+            tangential,
+            plugins=[cutback],
+            stiffness_based=True,
+            multiplier_update=multiplier_update,
+        )
+        assert max(cutback.cutbacks) == 0
 
     # a failed attempt with stiffness-based multipliers, which are evaluated after a
-    # converged increment (default): the multipliers of the converged increment are
+    # converged increment: the multipliers of the converged increment are
     # restored, i.e. the results are identical to explicit substeps
     tangential = np.array([0, 0, 0.2, 0.4])
     cutback = fem.CutbackPlugin()

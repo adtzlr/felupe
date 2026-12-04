@@ -390,7 +390,9 @@ def test_contact_statevars():
 def test_contact_multipliers():
     "The stiffness-based multipliers are evaluated at the points in contact."
 
-    field, solid, contact = contact_model(dim=3, friction=0.1, items=True)
+    field, solid, contact = contact_model(
+        dim=3, friction=0.1, items=True, multiplier_update="increment"
+    )
     dim = 3
 
     K = solid.assemble.matrix(field)
@@ -435,6 +437,14 @@ def test_contact_multipliers():
     contact.results.update_statevars()
     contact.assemble.vector(field)
     assert contact.multipliers is multipliers
+
+    # the multipliers are re-evaluated on demand
+    contact.multipliers = None
+    contact.assemble.vector(field)
+    assert contact.multipliers is not multipliers
+
+    # the multipliers are evaluated only once by default
+    assert contact_model(dim=3, friction=0.1)[2].multiplier_update == "once"
 
     with pytest.raises(ValueError):
         contact_model(dim=3, friction=0.1, multiplier_update="never")
@@ -488,10 +498,10 @@ def test_contact_multipliers_merged_field():
     assert solid.field is field_body
 
 
-def test_contact_multipliers_state():
-    """The multipliers of a converged increment are stored in the state of the
-    contact, i.e. the next increment doesn't need the stiffness matrices of the
-    items."""
+@pytest.mark.parametrize("multiplier_update", ["once", "increment"])
+def test_contact_multipliers_state(multiplier_update):
+    """The multipliers are stored in the state of the contact, i.e. the next increment
+    doesn't need the stiffness matrices of the items."""
 
     def model():
         mesh = fem.Cube(n=4)
@@ -506,6 +516,7 @@ def test_contact_multipliers_state():
             normal=[0, 0, -1],
             friction=0.3,
             items=[solid],
+            multiplier_update=multiplier_update,
         )
         center = np.zeros(mesh.npoints, dtype=bool)
         center[-1] = True
@@ -533,11 +544,18 @@ def test_contact_multipliers_state():
 
     # the stiffness matrix of the solid body is dropped after the first step
     field, solid, contact, press, drag = model()
+    initial = contact.contact_multipliers()
     fem.Job(steps=[press]).evaluate(verbose=0)
 
-    # the multipliers were evaluated after the last converged increment
+    # the multipliers were evaluated on the first evaluation ("once") or after the
+    # last converged increment ("increment")
     multipliers = contact.multipliers
-    assert multipliers == contact.contact_multipliers()
+
+    if multiplier_update == "once":
+        assert multipliers == initial
+    else:
+        assert multipliers != initial
+        assert multipliers == contact.contact_multipliers()
 
     solid.results.stiffness = None
     fem.Job(steps=[drag]).evaluate(x0=field, verbose=0)
@@ -546,7 +564,8 @@ def test_contact_multipliers_state():
     assert np.allclose(field[0].values, field_ref[0].values, rtol=1e-12, atol=1e-14)
     assert contact.multipliers == contact_ref.multipliers
 
-    # the multipliers are updated after a converged increment, not before the next
+    # the multipliers are updated after a converged increment ("increment"), not
+    # before the next, or never ("once")
     multipliers = contact.multipliers
     field[0].values[:-1] *= 1.5
     solid.assemble.matrix()
@@ -554,7 +573,11 @@ def test_contact_multipliers_state():
     assert contact.multipliers is multipliers
 
     contact.results.update_statevars()
-    assert contact.multipliers is not multipliers
+
+    if multiplier_update == "once":
+        assert contact.multipliers is multipliers
+    else:
+        assert contact.multipliers is not multipliers
 
 
 def cylinder_model(dim, friction, inside=False, **kwargs):
@@ -869,7 +892,8 @@ if __name__ == "__main__":
     test_contact_statevars()
     test_contact_multipliers()
     test_contact_multipliers_merged_field()
-    test_contact_multipliers_state()
+    test_contact_multipliers_state(multiplier_update="once")
+    test_contact_multipliers_state(multiplier_update="increment")
     test_contact_cylinder_curvature()
     test_contact_cylinder_plane()
     test_contact_cylinder_errors()

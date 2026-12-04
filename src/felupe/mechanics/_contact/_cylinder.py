@@ -47,11 +47,11 @@ class ContactRigidCylinder(ContactRigidBase):
         An item without a stiffness matrix is assembled with its own field. Default is
         None.
     multiplier_update : str, optional
-        The update of the mean stiffness-based multipliers, either ``"increment"``
-        (after each converged increment, for the next increment), ``"iteration"`` (in
-        each evaluation, i.e. in each Newton-iteration, without linearization) or
-        ``"once"`` (only on the first evaluation). Default is ``"increment"``. Without
-        ``items``, the multipliers are constant. See the notes of
+        The update of the mean stiffness-based multipliers, either ``"once"`` (only on
+        the first evaluation, i.e. constant for the whole analysis), ``"increment"``
+        (after each converged increment, for the next increment) or ``"iteration"`` (in
+        each evaluation, i.e. in each Newton-iteration, without linearization). Default
+        is ``"once"``. Without ``items``, the multipliers are constant. See the notes of
         :class:`~felupe.ContactRigidPlane` for the stiffness matrices of the items,
         which are used.
     symmetric : bool, optional
@@ -235,7 +235,7 @@ class ContactRigidCylinder(ContactRigidBase):
         multiplier=1.0,
         multiplier_tangential=0.1,
         items=None,
-        multiplier_update="increment",
+        multiplier_update="once",
         symmetric=False,
         elastic_slip=None,
         curvature="converged",

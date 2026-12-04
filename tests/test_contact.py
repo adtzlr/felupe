@@ -440,6 +440,54 @@ def test_contact_multipliers():
         contact_model(dim=3, friction=0.1, multiplier_update="never")
 
 
+def test_contact_multipliers_merged_field():
+    """The items are assembled with their own fields, if they have no stiffness matrix,
+    e.g. a solid body in a merged field with a vertex as center-point."""
+
+    mesh = fem.Cube(n=4)
+    field_body = fem.FieldContainer([fem.Field(fem.RegionHexahedron(mesh), dim=3)])
+
+    # the center-point of the plane, as a vertex of its own field
+    vertex = fem.Mesh(np.array([[0.5, 0.5, 1.0]]), np.array([[0]]), "vertex")
+    field_point = fem.FieldContainer([fem.Field(fem.RegionVertex(vertex), dim=3)])
+    field = fem.field.merge([field_body, field_point])
+
+    solid = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=5.0), field_body)
+    points = field.region.mesh.points
+    center = field_point[0].region.mesh.cells[0, 0]
+    top = np.flatnonzero(np.isclose(points[:, 2], 1.0))
+    top = top[top != center]
+
+    contact = fem.ContactRigidPlane(
+        field, points=top, centerpoint=center, normal=[0, 0, -1], items=[solid]
+    )
+
+    mask = np.arange(len(points)) == center
+    boundaries = {
+        "bottom": fem.Boundary(field[0], mask=np.isclose(points[:, 2], 0.0)),
+        "press": fem.Boundary(field[0], mask=mask, skip=(1, 1, 0)),
+        "guide": fem.Boundary(field[0], mask=mask, skip=(0, 0, 1)),
+    }
+    step = fem.Step(
+        items=[solid, contact],
+        ramp={boundaries["press"]: -np.linspace(0, 0.1, 3)},
+        boundaries=boundaries,
+    )
+    fem.Job(steps=[step]).evaluate(x0=field, verbose=0)
+
+    # the field of the solid body is not replaced by the field of the contact
+    assert solid.field is field_body
+    assert np.all(contact.results.statevars["active"])
+
+    # the multipliers are the same as with a solid body which was assembled before
+    solid.results.stiffness = None
+    multipliers = contact.contact_multipliers()
+
+    solid.assemble.matrix()
+    assert np.isclose(multipliers.normal, contact.contact_multipliers().normal)
+    assert solid.field is field_body
+
+
 def cylinder_model(dim, friction, inside=False, **kwargs):
     "A cylinder contact with a converged state in contact and a trial state."
 
@@ -751,6 +799,7 @@ if __name__ == "__main__":
     test_contact_elastic_slip()
     test_contact_statevars()
     test_contact_multipliers()
+    test_contact_multipliers_merged_field()
     test_contact_cylinder_curvature()
     test_contact_cylinder_plane()
     test_contact_cylinder_errors()

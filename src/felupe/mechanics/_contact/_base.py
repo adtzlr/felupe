@@ -102,9 +102,9 @@ class ContactRigidBase(ABC):
         multipliers. An item without a stiffness matrix is assembled with its own
         field. Default is None.
     multiplier_update : str, optional
-        The update of the mean stiffness-based multipliers, either ``"increment"``
-        (after each converged increment, for the next increment), ``"iteration"`` or
-        ``"once"``. Default is ``"increment"``.
+        The update of the mean stiffness-based multipliers, either ``"once"`` (only on
+        the first evaluation), ``"increment"`` (after each converged increment, for the
+        next increment) or ``"iteration"``. Default is ``"once"``.
     symmetric : bool, optional
         A flag to return the symmetric part of the stiffness matrix. Default is False.
     elastic_slip : float or None, optional
@@ -207,7 +207,7 @@ class ContactRigidBase(ABC):
         multiplier=1.0,
         multiplier_tangential=0.1,
         items=None,
-        multiplier_update="increment",
+        multiplier_update="once",
         symmetric=False,
         elastic_slip=None,
         curvature="converged",

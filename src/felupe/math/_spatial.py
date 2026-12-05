@@ -194,7 +194,7 @@ def revolve_points(points, n=11, phi=180, axis=0, expand_dim=True):
         [(rotation_matrix(angle, dim_new, axis=axis) @ p.T).T for angle in points_phi]
     )
 
-    if points_phi[-1] == 360:
+    if np.isclose(abs(points_phi[-1] - points_phi[0]), 360):
         points_new = points_new[: len(points_new) - len(points)]
 
     return points_new

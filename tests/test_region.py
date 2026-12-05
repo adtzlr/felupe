@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -156,6 +158,65 @@ def test_region_negative_volumes_cells():
         region = fem.RegionQuad(mesh)
 
 
+def test_region_negative_weights():
+    "Negative weights of a quadrature don't warn for correct meshes (#1320)."
+
+    mesh = fem.Cube(n=3).triangulate()
+    quadrature = fem.TetrahedronQuadrature(order=3)
+    assert np.any(quadrature.weights < 0)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        region = fem.RegionTetra(mesh, quadrature=quadrature)
+        assert np.isclose(region.dV.sum(), 1)
+
+    mesh = fem.Rectangle(n=3).triangulate()
+    quadrature = fem.TriangleQuadrature(order=3)
+    assert np.any(quadrature.weights < 0)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        region = fem.RegionTriangle(mesh, quadrature=quadrature)
+        assert np.isclose(region.dV.sum(), 1)
+
+    # reversed cells are detected, and the hint of the warning fixes them
+    mesh = fem.Cube(n=3).triangulate()
+    mesh.update(points=mesh.points * np.array([-1, 1, 1]))
+    quadrature = fem.TetrahedronQuadrature(order=3)
+
+    with pytest.warns(UserWarning, match="region.reload"):
+        region = fem.RegionTetra(mesh, quadrature=quadrature)
+
+    mesh = mesh.flip(np.all(fem.math.det(region.dXdr) < 0, axis=0))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        region.reload(mesh)
+        assert np.isclose(region.dV.sum(), 1)
+
+
+def test_region_distorted_cells():
+    "Distorted cells are reported without the hint of a flip (#1320)."
+
+    mesh = fem.Rectangle(n=3)
+    mesh.points[4] = [0.05, 0.05]  # the center-point moved into the first cell
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        region = fem.RegionQuad(mesh)
+
+    message = str(record[0].message)
+    assert message.startswith("Negative volumes for cells \n [0]")
+    assert "distorted" in message
+    assert "flip(" not in message
+
+    # a flip doesn't fix a distorted cell
+    mesh = mesh.flip(np.any(fem.math.det(region.dXdr) < 0, axis=0))
+
+    with pytest.warns(UserWarning, match="distorted"):
+        region.reload(mesh)
+
+
 def test_container_warning():
 
     mesh = fem.MeshContainer([fem.Rectangle()])
@@ -245,5 +306,7 @@ def test_region_boundary_reload():
 if __name__ == "__main__":
     test_region()
     test_region_negative_volumes_cells()
+    test_region_negative_weights()
+    test_region_distorted_cells()
     test_container_warning()
     test_region_boundary_reload()

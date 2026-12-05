@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Close the revolved mesh of `mesh.revolve()` for a full turn in both directions, i.e. if the difference of the last and the first angle is plus or minus 360 degree, with a tolerance (#1318). Before, only a last angle of exactly `360` was closed, e.g. a mesh revolved by `phi=-360` or by `phi=[90, ..., 450]` had a seam with duplicate points. The same rule is used for `math.revolve_points()` and `FieldContainer.revolve()`.
+
 ## [12.2.0] - 2026-12-04
 
 ### Changed

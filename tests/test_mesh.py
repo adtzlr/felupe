@@ -736,6 +736,43 @@ def test_expand_revolve_quadratic():
     assert len(new_mesh.cells) == 8
 
 
+def test_revolve_full_turn():
+    "A full turn is closed in both directions and for any start angle (#1318)."
+
+    rect = fem.Rectangle(a=(0, 1), b=(1, 2), n=3)
+    quad9 = rect.add_midpoints_edges().add_midpoints_faces()
+
+    # quadratic meshes are revolved with an additional layer of points per cell
+    for mesh, npoints in [(rect, 9 * 8), (quad9, 25 * 16)]:
+        for phi in [
+            360,
+            -360,
+            np.linspace(0, -360, 9),
+            np.linspace(90, 450, 9),
+        ]:
+            new_mesh = mesh.revolve(n=9, phi=phi)
+
+            # the last layer of points is merged with the first one
+            assert new_mesh.npoints == npoints
+            assert len(np.unique(new_mesh.points.round(10), axis=0)) == npoints
+            assert np.unique(new_mesh.cells).size == npoints
+
+            points = fem.math.revolve_points(mesh.points, n=9, phi=phi)
+            assert len(points) == mesh.npoints * 8
+
+    # the values of a revolved field are given on the points of the closed mesh
+    field = fem.FieldContainer([fem.FieldAxisymmetric(fem.RegionQuad(rect), dim=2)])
+    field[0].values[:] = rect.points / 10
+
+    for phi in [-360, np.linspace(0, -360, 9)]:
+        new_field = field.revolve(n=9, phi=phi)
+        assert np.allclose(new_field[0].values, new_field.region.mesh.points / 10)
+
+    # not a full turn
+    assert rect.revolve(n=9, phi=-180).npoints == 9 * 9
+    assert rect.revolve(n=9, phi=361).npoints == 9 * 9
+
+
 def test_subdivide():
 
     mesh = fem.Rectangle(n=3)
@@ -786,5 +823,6 @@ if __name__ == "__main__":
     test_expand()
     test_interpolate_line()
     test_expand_revolve_quadratic()
+    test_revolve_full_turn()
     test_subdivide()
     test_get_set_xyz()

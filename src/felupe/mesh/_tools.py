@@ -645,7 +645,7 @@ def revolve(points, cells, cell_type, n=11, phi=180, axis=0, expand_dim=True):
 
     c = [cells + len(p) * a for a in np.arange(n)]
 
-    if points_phi[-1] == 360:
+    if np.isclose(abs(points_phi[-1] - points_phi[0]), 360):
         c[-1] = c[0]
         points_new = points_new[: len(points_new) - len(points)]
 

@@ -215,8 +215,9 @@ def expand(points, cells, cell_type, n=11, z=1, axis=-1, expand_dim=True):
 def fill_between(mesh, other_mesh, n=11):
     """Fill a 2d-Quad Mesh between two 1d-Line Meshes, embedded in 2d-space, or a
     3d-Hexahedron Mesh between two 2d-Quad Meshes, embedded in 3d-space, by expansion.
-    Both meshes must have equal number of points and cells. The cells-array is taken
-    from the first mesh. If the volumes of all cells are negative, e.g. if the other
+    Line-meshes embedded in 3d-space give a quad-mesh embedded in 3d-space. Both meshes
+    must have equal number of points and cells. The cells-array is taken from the first
+    mesh. If the volumes of all cells are negative, e.g. if the other
     mesh is below the mesh, the fill direction of the cells is reversed to ensure
     positive volumes.
 
@@ -258,6 +259,31 @@ def fill_between(mesh, other_mesh, n=11):
         3d-space, by expansion.
 
     """
+
+    # line-meshes embedded in 2d- or 3d-space or quad-meshes embedded in 3d-space
+    dim = {"line": 1, "quad": 2}.get(mesh.cell_type)
+
+    if dim is None:
+        raise NotImplementedError(
+            f"Cell type {mesh.cell_type} not supported, use line- or quad-meshes."
+        )
+
+    # the shapes of the point arrays (the points may be assigned without an update)
+    npoints, mesh_dim = np.shape(mesh.points)
+    other_npoints, other_dim = np.shape(other_mesh.points)
+
+    if mesh_dim <= dim or mesh_dim != other_dim:
+        raise ValueError(
+            "The meshes must be line-meshes embedded in 2d- or 3d-space or quad-meshes "
+            f"embedded in 3d-space, but {mesh.cell_type}-meshes embedded in "
+            f"{mesh_dim}d- and {other_dim}d-space are given."
+        )
+
+    if npoints != other_npoints:
+        raise ValueError(
+            "The meshes must have an equal number of points, but "
+            f"{npoints} and {other_npoints} points are given."
+        )
 
     if not hasattr(n, "__len__"):
         n = np.linspace(-1, 1, n)
@@ -529,7 +555,10 @@ def extrude(mesh, path, other_mesh=None):
 
         if not (np.all(volumes > 0) or np.all(volumes < 0)):
             raise ValueError(
-                "The path must not be tangent to the section at the start of the path."
+                "The cells of the extruded mesh have positive and negative (or zero) "
+                "volumes. Either the cells of the section have an inconsistent "
+                "orientation, or the path is tangent to the section at the start of "
+                "the path."
             )
 
         if np.all(volumes < 0):

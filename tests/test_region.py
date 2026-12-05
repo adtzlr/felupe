@@ -303,6 +303,74 @@ def test_region_boundary_reload():
     assert np.allclose(force(region), reference)
 
 
+def test_region_templates_class_attributes():
+    # the cell type, the element and the default quadrature of the templates are
+    # available without a region
+    hexahedron = fem.Cube(n=3)
+    quad = fem.Rectangle(n=3)
+    triangle = quad.triangulate()
+    tetra = hexahedron.triangulate()
+
+    meshes = {
+        fem.RegionConstantQuad: quad,
+        fem.RegionQuad: quad,
+        fem.RegionQuadraticQuad: quad.add_midpoints_edges(),
+        fem.RegionBiQuadraticQuad: quad.add_midpoints_edges().add_midpoints_faces(),
+        fem.RegionQuadBoundary: quad,
+        fem.RegionQuadraticQuadBoundary: quad.add_midpoints_edges(),
+        fem.RegionBiQuadraticQuadBoundary: (
+            quad.add_midpoints_edges().add_midpoints_faces()
+        ),
+        fem.RegionConstantHexahedron: hexahedron,
+        fem.RegionHexahedron: hexahedron,
+        fem.RegionHexahedronBoundary: hexahedron,
+        fem.RegionQuadraticHexahedron: hexahedron.add_midpoints_edges(),
+        fem.RegionQuadraticHexahedronBoundary: hexahedron.add_midpoints_edges(),
+        fem.RegionTriQuadraticHexahedron: hexahedron.add_midpoints_edges()
+        .add_midpoints_faces()
+        .add_midpoints_volumes(),
+        fem.RegionTriQuadraticHexahedronBoundary: hexahedron.add_midpoints_edges()
+        .add_midpoints_faces()
+        .add_midpoints_volumes(),
+        fem.RegionTriangle: triangle,
+        fem.RegionTetra: tetra,
+        fem.RegionTriangleMINI: triangle.add_midpoints_faces(),
+        fem.RegionTetraMINI: tetra.add_midpoints_volumes(),
+        fem.RegionQuadraticTriangle: triangle.add_midpoints_edges(),
+        fem.RegionQuadraticTetra: tetra.add_midpoints_edges(),
+        fem.RegionVertex: fem.mesh.Point(),
+        fem.RegionTruss: fem.mesh.Line(n=3),
+    }
+
+    for Region, mesh in meshes.items():
+        element = Region.Element()
+        quadrature = Region.Quadrature()
+
+        assert isinstance(element, fem.Element)
+        assert element.cell_type == Region.cell_type
+
+        # new instances of the default quadrature
+        assert Region.Quadrature() is not quadrature
+
+        # a region with the default quadrature
+        region = Region(mesh)
+        assert isinstance(region.element, Region.Element)
+        assert type(region.quadrature) is type(quadrature)
+        assert np.allclose(region.quadrature.points, quadrature.points)
+        assert np.allclose(region.quadrature.weights, quadrature.weights)
+
+        # a given quadrature is used
+        region = Region(mesh, quadrature=quadrature)
+        assert region.quadrature is quadrature
+
+    # the bubble-multiplier of the MINI-elements
+    element = fem.RegionTriangleMINI.Element(bubble_multiplier=0.5)
+    assert element.bubble_multiplier == 0.5
+
+    region = fem.RegionTetraMINI(tetra.add_midpoints_volumes(), bubble_multiplier=0.5)
+    assert region.element.bubble_multiplier == 0.5
+
+
 if __name__ == "__main__":
     test_region()
     test_region_negative_volumes_cells()
@@ -310,3 +378,4 @@ if __name__ == "__main__":
     test_region_distorted_cells()
     test_container_warning()
     test_region_boundary_reload()
+    test_region_templates_class_attributes()

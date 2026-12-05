@@ -2,6 +2,7 @@
 
 import pathlib
 import tempfile
+import warnings
 
 import numpy as np
 import pytest
@@ -773,6 +774,64 @@ def test_revolve_full_turn():
     assert rect.revolve(n=9, phi=361).npoints == 9 * 9
 
 
+def test_tools_positive_volumes():
+    "Expanded, revolved and filled meshes have positive volumes (#1319)."
+
+    def volumes(mesh):
+        region = {
+            "line": lambda m: fem.Region(m, fem.Line(), fem.GaussLegendre(1, dim=1)),
+            "quad": fem.RegionQuad,
+            "hexahedron": fem.RegionHexahedron,
+            "hexahedron27": fem.RegionTriQuadraticHexahedron,
+        }[mesh.cell_type](mesh)
+        return fem.math.det(region.dXdr)
+
+    rect = fem.Rectangle(a=(0, 1), b=(1, 2), n=3)
+    quad9 = rect.add_midpoints_edges().add_midpoints_faces()
+    line = fem.mesh.Line(n=4)
+    bottom = line.copy(points=np.pad(line.points, ((0, 0), (0, 1))))
+    top = line.copy(points=bottom.points + np.array([0, 1]))
+
+    meshes = [
+        fem.mesh.expand(fem.Point(), n=3, z=-1),
+        fem.mesh.expand(line, n=3, z=-1),
+        fem.mesh.expand(rect, n=3, z=-1),
+        fem.mesh.expand(rect, z=[0, -0.5, -1]),
+        fem.mesh.expand(quad9, n=3, z=-1),
+        fem.mesh.revolve(line.translate(1, axis=0), n=5, phi=-90),
+        fem.mesh.revolve(rect, n=5, phi=-90, axis=0),
+        fem.mesh.revolve(rect, n=5, phi=90, axis=1),
+        fem.mesh.revolve(rect, n=9, phi=-360, axis=0),
+        fem.mesh.revolve(quad9, n=3, phi=-90, axis=0),
+        fem.mesh.revolve(quad9, n=3, phi=-360, axis=0),
+        fem.mesh.fill_between(top, bottom, n=3),
+        fem.mesh.fill_between(
+            rect.expand(n=1, z=0).translate(1, axis=2), rect.expand(n=1, z=0), n=3
+        ),
+    ]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no warnings of negative volumes
+
+        for mesh in meshes:
+            assert np.all(volumes(mesh) > 0)
+
+    # the sweep direction is reversed, the cells in the base plane are unchanged
+    cells = fem.mesh.expand(rect, n=3, z=1).cells
+    assert np.all(
+        fem.mesh.expand(rect, n=3, z=-1).cells == cells[:, [4, 5, 6, 7, 0, 1, 2, 3]]
+    )
+
+    cells = fem.mesh.revolve(rect, n=5, phi=90).cells
+    assert np.all(
+        fem.mesh.revolve(rect, n=5, phi=-90).cells == cells[:, [4, 5, 6, 7, 0, 1, 2, 3]]
+    )
+
+    # meshes embedded in a higher-dimensional space are not changed
+    curve = fem.mesh.revolve(fem.Point(a=1), n=5, phi=-90)
+    assert np.all(fem.mesh.expand(curve, n=3, z=-1).cells == curve.expand(n=3).cells)
+
+
 def test_subdivide():
 
     mesh = fem.Rectangle(n=3)
@@ -824,5 +883,6 @@ if __name__ == "__main__":
     test_interpolate_line()
     test_expand_revolve_quadratic()
     test_revolve_full_turn()
+    test_tools_positive_volumes()
     test_subdivide()
     test_get_set_xyz()

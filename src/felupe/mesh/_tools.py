@@ -6,10 +6,63 @@ from ..math import rotation_matrix, transpose
 from ._helpers import mesh_or_data
 
 
+def _flip_sweep(points, cells, cell_type):
+    """Reverse the sweep direction (the last axis of the reference element) of the
+    cells of an expanded or revolved mesh, if the volumes of all cells are negative.
+    The cells of embedded meshes, e.g. a quad-mesh in 3d-space, are not changed."""
+
+    # topological dimension and the cells with a reversed sweep direction
+    dim, reversed_sweep = {
+        "line": (1, [1, 0]),
+        "quad": (2, [3, 2, 1, 0]),
+        "hexahedron": (3, [4, 5, 6, 7, 0, 1, 2, 3]),
+        "hexahedron27": (
+            3,
+            [4, 5, 6, 7, 0, 1, 2, 3, 12, 13, 14, 15, 8, 9, 10, 11]
+            + [16, 17, 18, 19, 20, 21, 22, 23, 25, 24, 26],
+        ),
+    }.get(cell_type, (None, None))
+
+    if dim is None or points.shape[1] != dim or len(cells) == 0:
+        return cells
+
+    # (signed) volumes of the cells, evaluated at the centers of the cells
+    x = points[cells]
+
+    if cell_type == "line":
+        volumes = x[:, 1, 0] - x[:, 0, 0]
+
+    elif cell_type == "quad":
+        dxdr = x[:, [1, 2]].mean(axis=1) - x[:, [0, 3]].mean(axis=1)
+        dxds = x[:, [2, 3]].mean(axis=1) - x[:, [0, 1]].mean(axis=1)
+        volumes = dxdr[:, 0] * dxds[:, 1] - dxdr[:, 1] * dxds[:, 0]
+
+    elif cell_type == "hexahedron":
+        dxdr = x[:, [1, 2, 5, 6]].mean(axis=1) - x[:, [0, 3, 4, 7]].mean(axis=1)
+        dxds = x[:, [2, 3, 6, 7]].mean(axis=1) - x[:, [0, 1, 4, 5]].mean(axis=1)
+        dxdt = x[:, [4, 5, 6, 7]].mean(axis=1) - x[:, [0, 1, 2, 3]].mean(axis=1)
+        volumes = np.einsum("ci,ci->c", dxdr, np.cross(dxds, dxdt))
+
+    else:
+        # by the center-points of the faces (also for coarse revolutions)
+        dxdr = x[:, 21] - x[:, 20]
+        dxds = x[:, 23] - x[:, 22]
+        dxdt = x[:, 25] - x[:, 24]
+        volumes = np.einsum("ci,ci->c", dxdr, np.cross(dxds, dxdt))
+
+    if np.all(volumes < 0):
+        cells = cells[:, reversed_sweep]
+
+    return cells
+
+
 @mesh_or_data
 def expand(points, cells, cell_type, n=11, z=1, axis=-1, expand_dim=True):
     """Expand a 0d-Point to a 1d-Line, a 1d-Line to a 2d-Quad or a 2d-Quad to a
     3d-Hexahedron Mesh.
+
+    If the volumes of all expanded cells are negative, e.g. for an expansion in negative
+    direction, the expand direction of the cells is reversed to ensure positive volumes.
 
     Parameters
     ----------
@@ -146,6 +199,12 @@ def expand(points, cells, cell_type, n=11, z=1, axis=-1, expand_dim=True):
         if cell_type_new == "line":
             points_new = points_new[..., 1:]
 
+        points_new = points_new.reshape(-1, points_new.shape[-1])
+        cells_new = cells_new.reshape(-1, cells_new.shape[-1])
+
+        # ensure positive cell volumes, e.g. for an expansion in negative direction
+        cells_new = _flip_sweep(points_new, cells_new, cell_type_new)
+
     return (
         points_new.reshape(-1, points_new.shape[-1]),
         cells_new.reshape(-1, cells_new.shape[-1]),
@@ -157,7 +216,9 @@ def fill_between(mesh, other_mesh, n=11):
     """Fill a 2d-Quad Mesh between two 1d-Line Meshes, embedded in 2d-space, or a
     3d-Hexahedron Mesh between two 2d-Quad Meshes, embedded in 3d-space, by expansion.
     Both meshes must have equal number of points and cells. The cells-array is taken
-    from the first mesh.
+    from the first mesh. If the volumes of all cells are negative, e.g. if the other
+    mesh is below the mesh, the fill direction of the cells is reversed to ensure
+    positive volumes.
 
     Parameters
     ----------
@@ -213,6 +274,11 @@ def fill_between(mesh, other_mesh, n=11):
 
     new_mesh = new_mesh.expand(n=len(n))
     new_mesh.points[:] = transpose(sections).reshape(new_mesh.points.shape)
+
+    # ensure positive cell volumes, e.g. if the other mesh is below the mesh
+    new_mesh.update(
+        cells=_flip_sweep(new_mesh.points, new_mesh.cells, new_mesh.cell_type)
+    )
 
     return new_mesh
 
@@ -553,6 +619,10 @@ def revolve(points, cells, cell_type, n=11, phi=180, axis=0, expand_dim=True):
     """Revolve a 0d-Point to a 1d-Line, a 1d-Line to 2d-Quad or a 2d-Quad to a
     3d-Hexahedron Mesh.
 
+    If the volumes of all revolved cells are negative, e.g. for a revolution in negative
+    direction, the revolve direction of the cells is reversed to ensure positive
+    volumes.
+
     Parameters
     ----------
     points : list or ndarray
@@ -660,6 +730,9 @@ def revolve(points, cells, cell_type, n=11, phi=180, axis=0, expand_dim=True):
 
     else:
         cells_new = np.vstack([np.hstack((r, s[:, sl])) for r, s in zip(c[:-1], c[1:])])
+
+    # ensure positive cell volumes, e.g. for a revolution in negative direction
+    cells_new = _flip_sweep(points_new, cells_new, cell_type_new)
 
     return points_new, cells_new, cell_type_new
 

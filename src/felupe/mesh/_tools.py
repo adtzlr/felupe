@@ -1090,14 +1090,15 @@ def flip(points, cells, cell_type, mask=None):
     Examples
     --------
     A quad mesh with negative cell volumes occurs if one coordinate axis is multiplied
-    by -1. The error pops up if a region is created with this mesh.
+    by -1. A region raises a :class:`~felupe.NegativeVolumeError` with this mesh, unless
+    the check is disabled by ``check_volumes=False``.
 
     >>> import numpy as np
     >>> import felupe as fem
     >>>
     >>> mesh = fem.Rectangle(n=3)
     >>> mesh.update(points=mesh.points * np.array([[-1, 1]]))
-    >>> region = fem.RegionQuad(mesh)
+    >>> region = fem.RegionQuad(mesh, check_volumes=False)
 
     The sum of the differential volumes :math:`V = \sum_c \sum_q dV_{qc}` is evaluated
     to -1.0.
@@ -1132,6 +1133,8 @@ def flip(points, cells, cell_type, mask=None):
     --------
     felupe.Mesh.flip : Ensure positive cell volumes for `tria`, `tetra`, `quad` and
         `hexahedron` cell types.
+    felupe.mesh.orient_cells : Return a mesh with reordered points of the reversed
+        cells to ensure positive cell volumes.
 
     """
 

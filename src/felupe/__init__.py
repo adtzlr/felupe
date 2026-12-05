@@ -101,7 +101,16 @@ from .mechanics import (
     TimeStep,
     TrussBody,
 )
-from .mesh import Circle, Cube, Grid, Mesh, MeshContainer, Point, Rectangle
+from .mesh import (
+    Circle,
+    Cube,
+    Grid,
+    Mesh,
+    MeshContainer,
+    NegativeVolumeError,
+    Point,
+    Rectangle,
+)
 from .plugins import (
     AnimationWriterPlugin,
     CharacteristicCurvePlugin,
@@ -306,6 +315,7 @@ __all__ = [
     "EventDispatcher",
     "Context",
     "IterationState",
+    "NegativeVolumeError",
     "NewtonConvergenceError",
     "project",
     "save",

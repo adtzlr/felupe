@@ -41,11 +41,11 @@ mesh.plot().show()
 # %%
 # A numeric hexahedron-region created on the mesh in combination with a vector-valued
 # displacement field represents the volume of the solid. Imported meshes may contain
-# cells with negative volumes. This is fixed as proposed in the warning message. The
+# reversed cells with negative volumes, for which a region raises an error. The points
+# of these cells are reordered by :meth:`~felupe.Mesh.orient_cells`. The
 # Boundary conditions for the :math:`y`-symmetry plane as well as the fixed faces on the
 # bottom and the top of the solid are generated on the displacement field.
-region = fem.RegionHexahedron(mesh)
-mesh = mesh.flip(np.any(region.dV < 0, axis=0))
+mesh = mesh.orient_cells()
 
 region = fem.RegionHexahedron(mesh)
 field = fem.FieldContainer([fem.Field(region, dim=3)])

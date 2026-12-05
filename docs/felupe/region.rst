@@ -11,6 +11,7 @@ This module contains the definition of a region as well as a boundary region alo
 
    Region
    RegionBoundary
+   NegativeVolumeError
 
 **Templates**
 
@@ -141,4 +142,7 @@ This module contains the definition of a region as well as a boundary region alo
 .. autoclass:: felupe.RegionTruss
    :members:
    :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: felupe.NegativeVolumeError
    :show-inheritance:

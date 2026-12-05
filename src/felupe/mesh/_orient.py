@@ -42,54 +42,47 @@ def _element_quadrature(cell_type, points_per_cell):
     "Return the element and the default quadrature of a cell type (or None)."
 
     # import on demand
-    from ..element import (
-        BiQuadraticQuad,
-        Hexahedron,
-        Line,
-        Quad,
-        QuadraticHexahedron,
-        QuadraticQuad,
-        QuadraticTetra,
-        QuadraticTriangle,
-        Tetra,
-        TetraMINI,
-        Triangle,
-        TriangleMINI,
-        TriQuadraticHexahedron,
+    from ..region import (
+        RegionBiQuadraticQuad,
+        RegionHexahedron,
+        RegionQuad,
+        RegionQuadraticHexahedron,
+        RegionQuadraticQuad,
+        RegionQuadraticTetra,
+        RegionQuadraticTriangle,
+        RegionTetra,
+        RegionTetraMINI,
+        RegionTriangle,
+        RegionTriangleMINI,
+        RegionTriQuadraticHexahedron,
     )
-    from ..quadrature import GaussLegendre
-    from ..quadrature import Tetrahedron as TetraQuadrature
-    from ..quadrature import Triangle as TriangleQuadrature
 
-    # the elements and quadratures of the templates of the regions
-    elements = {
-        ("line", 2): lambda: (Line(), GaussLegendre(order=1, dim=1)),
-        ("triangle", 3): lambda: (Triangle(), TriangleQuadrature(order=1)),
-        ("triangle", 4): lambda: (TriangleMINI(), TriangleQuadrature(order=2)),
-        ("triangle4", 4): lambda: (TriangleMINI(), TriangleQuadrature(order=2)),
-        ("triangle6", 6): lambda: (QuadraticTriangle(), TriangleQuadrature(order=2)),
-        ("tetra", 4): lambda: (Tetra(), TetraQuadrature(order=1)),
-        ("tetra", 5): lambda: (TetraMINI(), TetraQuadrature(order=2)),
-        ("tetra5", 5): lambda: (TetraMINI(), TetraQuadrature(order=2)),
-        ("tetra10", 10): lambda: (QuadraticTetra(), TetraQuadrature(order=2)),
-        ("quad", 4): lambda: (Quad(), GaussLegendre(order=1, dim=2)),
-        ("quad8", 8): lambda: (QuadraticQuad(), GaussLegendre(order=2, dim=2)),
-        ("quad9", 9): lambda: (BiQuadraticQuad(), GaussLegendre(order=2, dim=2)),
-        ("hexahedron", 8): lambda: (Hexahedron(), GaussLegendre(order=1, dim=3)),
-        ("hexahedron20", 20): lambda: (
-            QuadraticHexahedron(),
-            GaussLegendre(order=2, dim=3),
-        ),
-        ("hexahedron27", 27): lambda: (
-            TriQuadraticHexahedron(),
-            GaussLegendre(order=2, dim=3),
-        ),
-    }
+    # the templates of the regions with gradients of the volume cells
+    templates = [
+        RegionTriangle,
+        RegionTriangleMINI,
+        RegionQuadraticTriangle,
+        RegionTetra,
+        RegionTetraMINI,
+        RegionQuadraticTetra,
+        RegionQuad,
+        RegionQuadraticQuad,
+        RegionBiQuadraticQuad,
+        RegionHexahedron,
+        RegionQuadraticHexahedron,
+        RegionTriQuadraticHexahedron,
+    ]
 
-    if (cell_type, points_per_cell) not in elements:
-        return None, None
+    # the cell types of the MINI-cells, e.g. of meshes from felupe-studio
+    cell_type = {"triangle4": "triangle", "tetra5": "tetra"}.get(cell_type, cell_type)
 
-    return elements[(cell_type, points_per_cell)]()
+    for Region in templates:
+        element = Region.Element()
+
+        if Region.cell_type == cell_type and len(element.points) == points_per_cell:
+            return element, Region.Quadrature()
+
+    return None, None
 
 
 def _reflection(element):
@@ -134,10 +127,12 @@ def orient_cells(mesh, return_mask=False):
     Parameters
     ----------
     mesh : felupe.Mesh
-        A mesh with the cell types `line` (in 1d-space), `triangle`, `triangle6`,
-        `quad`, `quad8` and `quad9` (in 2d-space), `tetra`, `tetra10`, `hexahedron`,
-        `hexahedron20` and `hexahedron27` (in 3d-space) or the MINI-cells `triangle4`
-        and `tetra5` (also `triangle` with four and `tetra` with five points per cell).
+        A mesh with the cell types `triangle`, `triangle6`, `quad`, `quad8` and
+        `quad9` (in 2d-space), `tetra`, `tetra10`, `hexahedron`, `hexahedron20` and
+        `hexahedron27` (in 3d-space) or the MINI-cells `triangle4` and `tetra5` (also
+        `triangle` with four and `tetra` with five points per cell). The element and
+        the default quadrature of a cell type are taken from the template of the
+        region, e.g. :class:`~felupe.RegionHexahedron`.
         The bubble-points of the MINI-cells are not changed by a reflection, i.e. a mesh
         may also be oriented before the bubble-points are added.
     return_mask : bool, optional

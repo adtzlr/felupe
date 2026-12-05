@@ -837,8 +837,6 @@ def test_orient_cells():
     "Reversed cells of all supported cell types are reoriented (#1321)."
 
     def region(mesh):
-        if mesh.cell_type == "line":
-            return fem.Region(mesh, fem.Line(), fem.GaussLegendre(order=1, dim=1))
         return {
             "triangle4": fem.RegionTriangleMINI,
             "tetra5": fem.RegionTetraMINI,
@@ -858,7 +856,6 @@ def test_orient_cells():
     cube = fem.Cube(n=3)
 
     meshes = [
-        fem.mesh.Line(n=4),
         rect.triangulate(),
         rect.triangulate().add_midpoints_edges(),
         rect.triangulate().add_midpoints_faces(cell_type="triangle4"),  # MINI
@@ -910,7 +907,11 @@ def test_orient_cells():
 
     # embedded meshes have no orientation
     with pytest.raises(ValueError):
-        fem.mesh.revolve(fem.Point(a=1), n=5, phi=90).orient_cells()
+        rect.copy(points=np.pad(rect.points, ((0, 0), (0, 1)))).orient_cells()
+
+    # line-meshes are not supported
+    with pytest.raises(NotImplementedError):
+        fem.mesh.Line(n=4).orient_cells()
 
     with pytest.raises(NotImplementedError):
         fem.Mesh(cube.points, cube.cells[:, :6], "wedge").orient_cells()

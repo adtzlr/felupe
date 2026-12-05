@@ -5,6 +5,7 @@ All notable changes to this project, starting from the latest release, will be d
 
 ### Fixed
 - Close the revolved mesh of `mesh.revolve()` for a full turn in both directions, i.e. if the difference of the last and the first angle is plus or minus 360 degree, with a tolerance (#1318). Before, only a last angle of exactly `360` was closed, e.g. a mesh revolved by `phi=-360` or by `phi=[90, ..., 450]` had a seam with duplicate points. The same rule is used for `math.revolve_points()` and `FieldContainer.revolve()`.
+- Check the sign of the determinant of the geometric gradient `det(dX/dr)` for negative volumes of the cells in `Region.reload()`, instead of the sign of the differential volumes `dV` (#1320). Some quadratures have negative weights, e.g. `TetrahedronQuadrature(order=3)` and `TriangleQuadrature(order=3)`. Before, a region with such a quadrature warned for all cells of a correct mesh, and the hint of the warning reversed all cells. The hint of the warning flips only the cells which are negative at all quadrature points, `mesh.flip(np.all(fem.math.det(region.dXdr) < 0, axis=0))`, and reloads the region by `region.reload(mesh)`. Cells which are negative only at some of the quadrature points are reported as distorted, a flip doesn't fix them.
 
 ## [12.2.0] - 2026-12-04
 

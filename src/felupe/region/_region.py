@@ -392,20 +392,34 @@ class Region:
             J = det(region.dXdr)
             region.drdX = inv(region.dXdr, determinant=J)
 
+            # check the sign of the determinant, not of the differential volumes,
+            # because some quadratures have negative weights
+            negative = J < 0
+
             # numeric **differential volume element**
             region.dV = np.multiply(J, region.quadrature.weights.reshape(-1, 1), out=J)
 
-            # check for negative **differential volume elements**
-            if np.any(region.dV < 0):
-                cells_negative_volume = np.where(np.any(region.dV < 0, axis=0))[0]
-                message_negative_volumes = "".join(
-                    [
-                        f"Negative volumes for cells \n {cells_negative_volume}\n",
-                        "Try ``mesh.flip(np.any(region.dV < 0, axis=0))`` ",
-                        "and re-create the region.",
+            # check for negative volumes of the cells (at the quadrature points)
+            if np.any(negative):
+                negative_all = np.all(negative, axis=0)
+                negative_any = np.any(negative, axis=0)
+                cells_negative_volume = np.where(negative_any)[0]
+                cells_distorted = np.where(negative_any & ~negative_all)[0]
+                message_negative_volumes = [
+                    f"Negative volumes for cells \n {cells_negative_volume}\n",
+                ]
+                if np.any(negative_all):
+                    message_negative_volumes += [
+                        "Try ``mesh = mesh.flip(np.all(fem.math.det(region.dXdr) < 0, ",
+                        "axis=0))`` and reload the region by ``region.reload(mesh)``.\n",
                     ]
-                )
-                warnings.warn(message_negative_volumes)
+                if len(cells_distorted) > 0:
+                    message_negative_volumes += [
+                        f"The cells \n {cells_distorted}\n are distorted, i.e. their ",
+                        "volumes are negative only at some of the quadrature points. ",
+                        "A flip of these cells doesn't fix them.",
+                    ]
+                warnings.warn("".join(message_negative_volumes).strip())
 
             # Partial derivative of element shape function w.r.t. undeformed
             # coordinates

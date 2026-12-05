@@ -3,6 +3,7 @@
 import pathlib
 import tempfile
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -916,6 +917,12 @@ def test_orient_cells():
 
     with pytest.raises(NotImplementedError, match="bubble"):
         cube.triangulate().add_midpoints_volumes().orient_cells()  # cell type None
+
+    # an element whose reflection doesn't map its points onto its points
+    element = SimpleNamespace(points=np.array([[0, 0], [1, 0], [0.5, 1]]))
+
+    with pytest.raises(NotImplementedError):
+        fem.mesh._orient._reflection(element)
 
 
 def test_subdivide():

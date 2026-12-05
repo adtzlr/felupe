@@ -13,6 +13,7 @@ The cell type, the element and the default quadrature of a template-region are g
 
    Region
    RegionBoundary
+   NegativeVolumeError
 
 **Templates**
 
@@ -143,4 +144,7 @@ The cell type, the element and the default quadrature of a template-region are g
 .. autoclass:: felupe.RegionTruss
    :members:
    :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: felupe.NegativeVolumeError
    :show-inheritance:

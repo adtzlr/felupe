@@ -150,16 +150,43 @@ def test_region():
 
 
 def test_region_negative_volumes_cells():
+    "Reversed cells raise an error, which is fixed by orient_cells() (#1321)."
 
     mesh = fem.Rectangle()
     mesh.cells = mesh.cells[:, ::-1]
 
-    with pytest.warns():  # negative volumes of cells
+    with pytest.raises(fem.NegativeVolumeError, match="orient_cells"):
         region = fem.RegionQuad(mesh)
+
+    # a subclass of ValueError
+    with pytest.raises(ValueError):
+        region = fem.RegionQuad(mesh)
+
+    # the check may be disabled
+    region = fem.RegionQuad(mesh, check_volumes=False)
+    assert np.isclose(region.dV.sum(), -1)
+
+    # the check is enabled again on reload
+    with pytest.raises(fem.NegativeVolumeError):
+        region.reload(check_volumes=True)
+
+    region.reload(mesh.orient_cells())
+    assert np.isclose(region.dV.sum(), 1)
+
+    # boundary regions of reversed meshes (with inward normals) raise too
+    mesh = fem.Cube(n=3)
+    mesh.update(points=mesh.points * np.array([-1, 1, 1]))
+
+    with pytest.raises(fem.NegativeVolumeError):
+        fem.RegionHexahedronBoundary(mesh)
+
+    boundary = fem.RegionHexahedronBoundary(mesh, check_volumes=False)
+    normals = fem.RegionHexahedronBoundary(mesh.orient_cells()).normals
+    assert np.allclose(boundary.normals, -normals)
 
 
 def test_region_negative_weights():
-    "Negative weights of a quadrature don't warn for correct meshes (#1320)."
+    "Negative weights of a quadrature don't raise for correct meshes (#1320)."
 
     mesh = fem.Cube(n=3).triangulate()
     quadrature = fem.TetrahedronQuadrature(order=3)
@@ -179,42 +206,74 @@ def test_region_negative_weights():
         region = fem.RegionTriangle(mesh, quadrature=quadrature)
         assert np.isclose(region.dV.sum(), 1)
 
-    # reversed cells are detected, and the hint of the warning fixes them
+    # reversed cells are detected, and the hint of the error fixes them
     mesh = fem.Cube(n=3).triangulate()
     mesh.update(points=mesh.points * np.array([-1, 1, 1]))
     quadrature = fem.TetrahedronQuadrature(order=3)
 
-    with pytest.warns(UserWarning, match="region.reload"):
+    with pytest.raises(fem.NegativeVolumeError, match="region.reload"):
         region = fem.RegionTetra(mesh, quadrature=quadrature)
 
-    mesh = mesh.flip(np.all(fem.math.det(region.dXdr) < 0, axis=0))
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        region.reload(mesh)
-        assert np.isclose(region.dV.sum(), 1)
+    region = fem.RegionTetra(mesh.orient_cells(), quadrature=quadrature)
+    assert np.isclose(region.dV.sum(), 1)
 
 
 def test_region_distorted_cells():
-    "Distorted cells are reported without the hint of a flip (#1320)."
+    "Distorted cells raise an error without the hint of orient_cells() (#1320)."
 
     mesh = fem.Rectangle(n=3)
     mesh.points[4] = [0.05, 0.05]  # the center-point moved into the first cell
 
-    with warnings.catch_warnings(record=True) as record:
-        warnings.simplefilter("always")
-        region = fem.RegionQuad(mesh)
+    with pytest.raises(fem.NegativeVolumeError) as error:
+        fem.RegionQuad(mesh)
 
-    message = str(record[0].message)
-    assert message.startswith("Negative volumes for cells \n [0]")
+    message = str(error.value)
+    assert message.startswith("Negative or zero volumes for 1 cells \n [0]")
     assert "distorted" in message
-    assert "flip(" not in message
+    assert "orient_cells" not in message
 
-    # a flip doesn't fix a distorted cell
-    mesh = mesh.flip(np.any(fem.math.det(region.dXdr) < 0, axis=0))
+    # orient_cells() doesn't fix a distorted cell
+    with pytest.raises(fem.NegativeVolumeError, match="distorted"):
+        mesh.orient_cells()
 
-    with pytest.warns(UserWarning, match="distorted"):
-        region.reload(mesh)
+    # degenerated cells (zero volumes) raise too
+    mesh = fem.Rectangle(n=3)
+    mesh.points[[1, 4, 7]] = mesh.points[[0, 3, 6]]
+
+    with pytest.raises(fem.NegativeVolumeError, match="distorted"):
+        fem.RegionQuad(mesh)
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        region = fem.RegionQuad(mesh, check_volumes=False)
+
+
+def test_region_dual_no_check():
+    "Dual regions (without gradients, all points at zero) are not checked (#1321)."
+
+    regions = [
+        fem.RegionQuad(fem.Rectangle(n=3)),
+        fem.RegionQuadraticQuad(fem.Rectangle(n=3).add_midpoints_edges()),
+        fem.RegionHexahedron(fem.Cube(n=3)),
+        fem.RegionQuadraticHexahedron(fem.Cube(n=3).add_midpoints_edges()),
+        fem.RegionTriQuadraticHexahedron(
+            fem.Cube(n=3)
+            .add_midpoints_edges()
+            .add_midpoints_faces()
+            .add_midpoints_volumes()
+        ),
+        fem.RegionQuadraticTetra(fem.Cube(n=3).triangulate().add_midpoints_edges()),
+        fem.RegionQuadraticTriangle(
+            fem.Rectangle(n=3).triangulate().add_midpoints_edges()
+        ),
+        fem.RegionTetraMINI(fem.Cube(n=3).triangulate().add_midpoints_volumes()),
+        fem.RegionTriangleMINI(fem.Rectangle(n=3).triangulate().add_midpoints_faces()),
+    ]
+
+    for region in regions:
+        field = fem.FieldsMixed(region, n=3)
+
+        for f in field.fields[1:]:
+            assert not f.region.evaluate_gradient
 
 
 def test_container_warning():
@@ -376,6 +435,7 @@ if __name__ == "__main__":
     test_region_negative_volumes_cells()
     test_region_negative_weights()
     test_region_distorted_cells()
+    test_region_dual_no_check()
     test_container_warning()
     test_region_boundary_reload()
     test_region_templates_class_attributes()

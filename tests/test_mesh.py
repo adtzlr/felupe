@@ -3,6 +3,7 @@
 import pathlib
 import tempfile
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -832,6 +833,99 @@ def test_tools_positive_volumes():
     assert np.all(fem.mesh.expand(curve, n=3, z=-1).cells == curve.expand(n=3).cells)
 
 
+def test_orient_cells():
+    "Reversed cells of all supported cell types are reoriented (#1321)."
+
+    def region(mesh):
+        return {
+            "triangle4": fem.RegionTriangleMINI,
+            "tetra5": fem.RegionTetraMINI,
+            "triangle": fem.RegionTriangle,
+            "triangle6": fem.RegionQuadraticTriangle,
+            "tetra": fem.RegionTetra,
+            "tetra10": fem.RegionQuadraticTetra,
+            "quad": fem.RegionQuad,
+            "quad8": fem.RegionQuadraticQuad,
+            "quad9": fem.RegionBiQuadraticQuad,
+            "hexahedron": fem.RegionHexahedron,
+            "hexahedron20": fem.RegionQuadraticHexahedron,
+            "hexahedron27": fem.RegionTriQuadraticHexahedron,
+        }[mesh.cell_type](mesh)
+
+    rect = fem.Rectangle(n=3)
+    cube = fem.Cube(n=3)
+
+    meshes = [
+        rect.triangulate(),
+        rect.triangulate().add_midpoints_edges(),
+        rect.triangulate().add_midpoints_faces(cell_type="triangle4"),  # MINI
+        cube.triangulate(),
+        cube.triangulate().add_midpoints_edges(),
+        cube.triangulate().add_midpoints_volumes(cell_type="tetra5"),  # MINI
+        rect,
+        rect.add_midpoints_edges(),
+        rect.add_midpoints_edges().add_midpoints_faces(),
+        cube,
+        cube.add_midpoints_edges(),
+        cube.add_midpoints_edges().add_midpoints_faces().add_midpoints_volumes(),
+    ]
+
+    for mesh in meshes:
+        volume = region(mesh).dV.sum()
+
+        # all cells are reversed by a mirrored coordinate
+        points = mesh.points.copy()
+        points[:, 0] *= -1
+        mirrored = mesh.copy(points=points)
+
+        with pytest.raises(fem.NegativeVolumeError):
+            region(mirrored)
+
+        oriented, mask = mirrored.orient_cells(return_mask=True)
+        assert np.all(mask)
+        assert np.allclose(oriented.points, mirrored.points)
+        assert np.isclose(region(oriented).dV.sum(), volume)
+
+        # some cells are reversed
+        cells = oriented.cells.copy()
+        cells[::2] = mirrored.cells[::2]
+        mixed = mirrored.copy(cells=cells)
+
+        oriented, mask = mixed.orient_cells(return_mask=True)
+        assert np.all(mask[::2]) and not np.any(mask[1::2])
+        assert np.isclose(region(oriented).dV.sum(), volume)
+
+        # a correct mesh is not changed
+        assert np.all(mesh.orient_cells().cells == mesh.cells)
+
+    # another order of the points than the one of the cell type is not a reflection
+    mesh = cube.triangulate().add_midpoints_edges()
+    mesh.update(cells=mesh.cells[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]])
+
+    with pytest.raises(fem.NegativeVolumeError, match="convention"):
+        mesh.orient_cells()
+
+    # embedded meshes have no orientation
+    with pytest.raises(ValueError):
+        rect.copy(points=np.pad(rect.points, ((0, 0), (0, 1)))).orient_cells()
+
+    # line-meshes are not supported
+    with pytest.raises(NotImplementedError):
+        fem.mesh.Line(n=4).orient_cells()
+
+    with pytest.raises(NotImplementedError):
+        fem.Mesh(cube.points, cube.cells[:, :6], "wedge").orient_cells()
+
+    with pytest.raises(NotImplementedError, match="bubble"):
+        cube.triangulate().add_midpoints_volumes().orient_cells()  # cell type None
+
+    # an element whose reflection doesn't map its points onto its points
+    element = SimpleNamespace(points=np.array([[0, 0], [1, 0], [0.5, 1]]))
+
+    with pytest.raises(NotImplementedError):
+        fem.mesh._orient._reflection(element)
+
+
 def test_subdivide():
 
     mesh = fem.Rectangle(n=3)
@@ -884,5 +978,6 @@ if __name__ == "__main__":
     test_expand_revolve_quadratic()
     test_revolve_full_turn()
     test_tools_positive_volumes()
+    test_orient_cells()
     test_subdivide()
     test_get_set_xyz()

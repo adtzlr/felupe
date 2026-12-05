@@ -26,6 +26,7 @@ from ._geometry import (
 )
 from ._interpolate import interpolate_line
 from ._mesh import Mesh
+from ._orient import NegativeVolumeError, orient_cells
 from ._read import read
 from ._tools import (
     concatenate,
@@ -74,6 +75,8 @@ __all__ = [
     "fill_between",
     "interpolate_line",
     "mirror",
+    "NegativeVolumeError",
+    "orient_cells",
     "merge_duplicate_points",
     "merge_duplicate_cells",
     "revolve",

@@ -246,6 +246,12 @@ class RegionBoundary(Region):
         A boolean array to select a specific set of points (default is None).
     ensure_3d : bool, optional
         A flag to enforce 3d area normal vectors.
+    check_volumes : bool, optional
+        A flag to check the volumes of the cells at the quadrature points (default is
+        True). If True and the gradient is evaluated, a
+        :class:`~felupe.NegativeVolumeError` is raised if the determinant of the
+        geometric gradient is negative or zero at a quadrature point of a cell. The
+        normal vectors of reversed cells point inwards.
 
     Attributes
     ----------
@@ -498,6 +504,7 @@ class RegionBoundary(Region):
         only_surface=True,
         mask=None,
         ensure_3d=False,
+        check_volumes=True,
     ):
         self.only_surface = only_surface
         self.mask = mask
@@ -556,7 +563,13 @@ class RegionBoundary(Region):
         self.mesh.cells_faces = cells_faces[self._selection]
 
         # init region and faces
-        super().__init__(mesh_boundary_cells, element, quadrature, grad=grad)
+        super().__init__(
+            mesh_boundary_cells,
+            element,
+            quadrature,
+            grad=grad,
+            check_volumes=check_volumes,
+        )
 
     def _evaluate(self):
         r"""Evaluate the arrays of the region and the quantities of the cells on the

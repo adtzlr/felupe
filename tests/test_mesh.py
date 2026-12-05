@@ -455,6 +455,26 @@ def test_mesh_fill_between():
 
     assert np.all(region.dV > 0)
 
+    # line-meshes embedded in 3d-space give a quad-mesh embedded in 3d-space
+    line = fem.mesh.Line(n=3).expand(n=0).expand(n=0)
+    surface = line.fill_between(line.translate(1, axis=1), n=3)
+    assert surface.cell_type == "quad" and surface.dim == 3
+
+    # errors (#1325)
+    rect = fem.Rectangle(n=3)
+
+    with pytest.raises(ValueError, match="quad-meshes embedded in 3d-space"):
+        fem.mesh.fill_between(rect, rect.translate(1, axis=1), n=3)  # 2d-space
+
+    with pytest.raises(ValueError, match="2d- and 3d-space"):
+        fem.mesh.fill_between(line.copy(points=line.points[:, :2]), line, n=3)
+
+    with pytest.raises(ValueError, match="equal number of points"):
+        fem.mesh.fill_between(bottom, fem.Rectangle(n=3).expand(n=0), n=3)
+
+    with pytest.raises(NotImplementedError):
+        fem.mesh.fill_between(bottom.triangulate(), top.triangulate(), n=3)
+
 
 def test_mesh_extrude():
     # straight path: equal to expand
@@ -569,6 +589,12 @@ def test_mesh_extrude():
 
     with pytest.raises(ValueError):
         fem.mesh.extrude(fem.Rectangle(n=3), [[0, 0], [1, 0]])
+
+    # a section with an inconsistent orientation of its cells (#1325)
+    mixed = fem.Rectangle(n=3).flip(np.array([True, False, False, False]))
+
+    with pytest.raises(ValueError, match="inconsistent orientation"):
+        fem.mesh.extrude(mixed, [[0, 0, 0], [0, 0, 1], [0, 0, 2]])
 
 
 def test_circle():

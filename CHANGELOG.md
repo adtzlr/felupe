@@ -3,7 +3,11 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Added
+- Add the class attributes `cell_type`, `Element` and `Quadrature` to the templates of the regions, e.g. `RegionHexahedron` (#1327). These are also available without a region: `cell_type` is the cell type of the mesh, `Element` is the class of the element and `Quadrature()` returns a new instance of the default quadrature, e.g. `RegionHexahedron.Element()` and `RegionHexahedron.Quadrature()`. This is supported for all templates except `RegionLagrange`.
+
 ### Changed
+- Change the default argument of the quadrature of the templates of the regions to `quadrature=None`, which uses the default quadrature `Quadrature()` of the template (#1327). The default quadratures are not changed. Before, the default quadrature was a single instance, created on import, which was shared by all regions of a template.
 - Ensure positive cell volumes for the meshes of `mesh.expand()`, `mesh.revolve()` and `mesh.fill_between()`, like `mesh.mirror()` and `mesh.extrude()` (#1319). If the volumes of all new cells are negative, e.g. for an expansion or a revolution in negative direction, a revolution about the y-axis or a line-mesh filled downwards, the sweep direction of the cells (the last axis of the reference element) is reversed. The points of the cells in the base plane keep their order, i.e. the state variables of a revolved solid body are taken by the same quadrature points. This is supported for the cell types `line`, `quad`, `hexahedron` and `hexahedron27` of these tools. Meshes embedded in a higher-dimensional space, e.g. a quad-mesh in 3d-space, are not changed. A subsequent `flip()` of such a mesh, which was required before, now reverses the cells and must be removed.
 
 ### Fixed

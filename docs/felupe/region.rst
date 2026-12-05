@@ -3,6 +3,8 @@ Region
 
 This module contains the definition of a region as well as a boundary region along with template-regions for pre-defined combinations of elements and quadrature rules.
 
+The cell type, the element and the default quadrature of a template-region are given by its class attributes ``cell_type``, ``Element`` and ``Quadrature``, e.g. ``RegionHexahedron.Element()`` and ``RegionHexahedron.Quadrature()``. These are also available without a region. The default quadrature is used if ``quadrature=None``.
+
 **Core**
 
 .. currentmodule:: felupe

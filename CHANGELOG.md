@@ -4,8 +4,13 @@ All notable changes to this project, starting from the latest release, will be d
 ## [Unreleased]
 
 ### Added
+- Add the optional dependency [felupe-faer](https://github.com/adtzlr/felupe-faer), a sparse direct solver based on the supernodal factorizations of [faer](https://github.com/sarah-quinones/faer-rs), installable by `pip install felupe[faer]` and included in `pip install felupe[all]` (#1332).
+- Add `fem.solve.FElupeSolver(backend=None, **kwargs)`, a solver function `x = solver(A, b)` with the backends `"faer"` (`felupe_faer.FaerSolver`) and `"superlu"` (`SuperLUSolver`) (#1332). By default, the backend `"faer"` is used if felupe-faer is installed, otherwise `"superlu"`. Keyword arguments are passed to the solver of the backend, which is created on the first call, i.e. `import felupe` does not import felupe-faer. If felupe-faer is installed but fails to import, an `ImportWarning` is emitted and the backend `"superlu"` is used.
 - Add a nested dissection ordering `fem.solve.nested_dissection(A)` of the (symmetrized) structure of a sparse matrix, implemented with NumPy and SciPy, i.e. coordinate-free and without new dependencies (#1331). Rows with the same structure, e.g. of the components of a point, are compressed to one vertex. The separators are the boundaries of the level sets of breadth-first searches from landmarks spread over the graph, the smallest relative to the smaller part. Rows with many entries, e.g. the center points of multi-point constraints, are ordered last.
 - Add the opt-in ordering `SuperLUSolver(permc_spec="ND")` (#1331), i.e. the matrix is permuted symmetrically by the nested dissection ordering and factorized with the natural ordering of the columns. The ordering is re-used for the same (off-diagonal) sparsity pattern, i.e. it runs once for all Newton-Raphson iterations of a model. For a cube with 43k equations, the factorization is faster by a factor of about two for hexahedrons (14.6 s to 7.7 s) and about three for tetrahedrons with midpoints (23.3 s to 7.2 s), the ordering itself requires about one second. For small meshes and meshes in 2d, the default minimum degree ordering is usually faster.
+
+### Changed
+- Change the default solver of `Job.evaluate()`, `newtonraphson()`, `project()`, `solve.solve()` and `tools.solve()` from `SuperLUSolver()` to `FElupeSolver()` (#1332), i.e. felupe-faer is used if it is installed. Without felupe-faer, the default solver is still SuperLU with the same options. The results with felupe-faer are equal within the tolerance of the solvers, but may differ in the last digits.
 
 ## [12.3.0] - 2026-12-05
 

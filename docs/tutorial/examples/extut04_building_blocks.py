@@ -253,14 +253,17 @@ K = bilinearform.assemble()
 #
 #    \boldsymbol{u}_1 &+= d\boldsymbol{u}_1
 #
-# The default solver of FElupe is :class:`~felupe.solve.SuperLUSolver`, based on
+# The default solver of FElupe is :class:`~felupe.solve.FElupeSolver`. It uses
+# `felupe-faer <https://github.com/adtzlr/felupe-faer>`_, a sparse direct solver based
+# on `faer <https://github.com/sarah-quinones/faer-rs>`_, if it is installed by
+# ``pip install felupe[faer]``. Otherwise, it uses
 # `SuperLU <https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.splu.html>`_
-# provided by the sparse package of `SciPy <https://docs.scipy.org>`_. A significantly
-# faster alternative is `pypardiso <https://pypi.org/project/pypardiso/>`_ which may be
-# installed from PyPI with ``pip install pypardiso`` (not included with FElupe). The
-# optional argument ``solver`` of :func:`~felupe.solve.solve` accepts any user-defined
-# solver.
-solver = fem.solve.SuperLUSolver()  # default
+# provided by the sparse package of `SciPy <https://docs.scipy.org>`_, see
+# :class:`~felupe.solve.SuperLUSolver`. Another alternative is
+# `pypardiso <https://pypi.org/project/pypardiso/>`_ which may be installed from PyPI
+# with ``pip install pypardiso`` (not included with FElupe). The optional argument
+# ``solver`` of :func:`~felupe.solve.solve` accepts any user-defined solver.
+solver = fem.solve.FElupeSolver()  # default
 
 # from pypardiso import spsolve as solver
 

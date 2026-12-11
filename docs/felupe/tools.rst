@@ -17,6 +17,7 @@ Tools
 
 .. autosummary::
 
+   solve.FElupeSolver
    solve.SuperLUSolver
    solve.nested_dissection
 
@@ -62,6 +63,9 @@ Tools
 .. autoclass:: felupe.NewtonConvergenceError
 
 .. autofunction:: felupe.tools.embed
+
+.. autoclass:: felupe.solve.FElupeSolver
+   :members: backend, solver, __call__
 
 .. autoclass:: felupe.solve.SuperLUSolver
    :members: factorize, __call__

@@ -115,10 +115,11 @@ io = [
 ]
 progress = ["tqdm"]
 dashboard = ["felupe[web]"]
+faer = ["felupe-faer>=0.4.0"]
 plot = ["matplotlib"]
 view = ["pyvista[jupyter]"]
 web = ["anywidget"]
-all = ["felupe[autodiff,dashboard,io,plot,progress,view,web]"]
+all = ["felupe[autodiff,dashboard,faer,io,plot,progress,view,web]"]
 
 [dependency-groups]
 read-the-docs = ["felupe[all,docs,examples]"]

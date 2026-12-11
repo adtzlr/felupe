@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from ..plugins import ProgressPlugin, XDMFWriterPlugin
+from ..solve import FElupeSolver
 from ..tools import Context, EventDispatcher
 
 
@@ -235,7 +236,9 @@ class Job:
             Optional keyword arguments for :meth:`~felupe.Step.generate`. If
             ``parallel=True``, it is added as ``kwargs["parallel"] = True`` to the dict
             of additional keyword arguments. If ``x0`` is present in ``kwargs.keys()``,
-            it is used as the mesh for the XDMF time series writer.
+            it is used as the mesh for the XDMF time series writer. If ``solver`` is not
+            given (or None), one new instance of :class:`~felupe.solve.FElupeSolver` is
+            used for all steps of the job.
 
         Returns
         -------
@@ -310,6 +313,11 @@ class Job:
             if "kwargs" not in kwargs.keys():
                 kwargs["kwargs"] = {}
             kwargs["kwargs"]["parallel"] = True
+
+        # one default solver for all steps of the job, i.e. the cached analysis of the
+        # sparsity pattern is re-used for all substeps but not shared with other jobs
+        if kwargs.get("solver") is None:
+            kwargs["solver"] = FElupeSolver()
 
         # use x0-attribute of first field of first step for kwargs["x0"]
         if kwargs.get("x0") is None:

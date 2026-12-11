@@ -3,7 +3,7 @@
 import numpy as np
 
 from ..math import values
-from ._superlu import SuperLUSolver
+from ._felupe import FElupeSolver
 
 
 def partition(v, K, dof1, dof0, r=None):
@@ -90,7 +90,7 @@ def partition(v, K, dof1, dof0, r=None):
     return u, u0, K11, K10, dof1, dof0, r1
 
 
-def solve(u, u0, K11, K10, dof1, dof0, r1=None, ext0=None, solver=SuperLUSolver()):
+def solve(u, u0, K11, K10, dof1, dof0, r1=None, ext0=None, solver=None):
     r"""Linear solution of equation system with optional given values of
     unknowns at prescribed deegrees of freedom.
 
@@ -146,6 +146,9 @@ def solve(u, u0, K11, K10, dof1, dof0, r1=None, ext0=None, solver=SuperLUSolver(
         dr0 = K10.dot(ext0 - u0)
 
     # solve linear system (active dofs)
+    if solver is None:
+        solver = FElupeSolver()
+
     du1 = solver(K11, -r1 - dr0.reshape(*r1.shape))
 
     # full solution

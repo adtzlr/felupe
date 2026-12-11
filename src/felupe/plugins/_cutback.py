@@ -86,11 +86,12 @@ class CutbackPlugin(Plugin):
         (e.g. of ``numpy.errstate(invalid="raise")``), errors of :mod:`numpy.linalg`,
         e.g. of a singular matrix, as well as runtime errors of the sparse solvers,
         e.g. the :class:`RuntimeError` of :class:`~felupe.solve.SuperLUSolver`
-        (default) and :func:`scipy.sparse.linalg.spsolve` if the factorization of a
+        and :func:`scipy.sparse.linalg.spsolve` if the factorization of a
         nearly singular matrix fails. The subclasses :class:`NotImplementedError` and
         :class:`RecursionError` of :class:`RuntimeError` are programming errors, which
         are raised without a cutback (unless they are given explicitly). An exactly
         singular matrix does not raise an error. Instead,
+        :class:`~felupe.solve.FElupeSolver` (default, both backends),
         :class:`~felupe.solve.SuperLUSolver` and :func:`scipy.sparse.linalg.spsolve`
         return NaN values (which leads to a :class:`~felupe.NewtonConvergenceError`)
         and :func:`pypardiso.spsolve` returns a perturbed solution.

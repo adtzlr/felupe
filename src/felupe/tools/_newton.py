@@ -508,7 +508,7 @@ def jac(x, umat, parallel=False, grad=True, add_identity=True, sym=False):
     ).assemble(parallel=parallel)
 
 
-def solve(A, b, x, dof1, dof0, offsets=None, ext0=None, solver=fesolve.SuperLUSolver()):
+def solve(A, b, x, dof1, dof0, offsets=None, ext0=None, solver=None):
     "Solve partitioned system."
 
     system = fesolve.partition(x, A, dof1, dof0, -b)
@@ -864,7 +864,7 @@ def newtonraphson(
     dof1=None,
     dof0=None,
     ext0=None,
-    solver=fesolve.SuperLUSolver(),
+    solver=None,
     verbose=None,
     tqdm="tqdm",
     dispatcher=None,
@@ -936,9 +936,12 @@ def newtonraphson(
         Field values at mesh-points for the prescribed components of the unknowns based
         on ``dof0`` (default is None).
     solver : callable, optional
-        A sparse or dense solver with the signature ``x = solver(A, b)`` (default is
-        :class:`~felupe.solve.SuperLUSolver`). For a more performant alternative install
-        PyPardiso and use :func:`pypardiso.spsolve`.
+        A sparse or dense solver with the signature ``x = solver(A, b)``. If None
+        (default), a new instance of :class:`~felupe.solve.FElupeSolver` is used, which
+        uses felupe-faer if installed by ``pip install felupe[faer]``, otherwise
+        :class:`~felupe.solve.SuperLUSolver`. A given
+        :class:`~felupe.solve.FElupeSolver` is reset at the beginning, see
+        :meth:`FElupeSolver.reset() <felupe.solve.FElupeSolver.reset>`.
     verbose : bool or int or None, optional
         Verbosity level to control how messages are printed during evaluation. If
         1 or True and ``tqdm`` is installed, a progress bar is shown. If ``tqdm`` is
@@ -1272,6 +1275,16 @@ def newtonraphson(
 
     else:
         x = items[0].field
+
+    # a new default solver for each evaluation, i.e. its cached analysis of the
+    # sparsity pattern is not shared with other models
+    if solver is None:
+        solver = fesolve.FElupeSolver()
+
+    # start with the first decomposition of the default solver again, e.g. after the
+    # sticky fallback of felupe-faer for a singular matrix of a diverged attempt
+    if isinstance(solver, fesolve.FElupeSolver):
+        solver.reset()
 
     kwargs_solve = {}
     sig = inspect.signature(solve)

@@ -152,8 +152,9 @@ def run(ramp, plugins=None, **kwargs):
     history = NewtonHistory()
     job = fem.Job(steps=[step], plugins=[*(plugins or []), history])
     # SuperLU has no state: the explicit substeps of the reference are solved exactly
-    # like the subdivided substeps (felupe-faer may switch to its LU decomposition after
-    # the singular matrix of a failed attempt, i.e. the results differ by round-off)
+    # like the subdivided substeps. felupe-faer keeps the analysis of a pattern, which
+    # may be grown by a failed attempt (its matrices are then scattered into the larger
+    # pattern), i.e. the results differ by round-off
     solver = fem.solve.FElupeSolver(backend="superlu")
     job.evaluate(x0=field, verbose=0, solver=solver)
     job.history = history

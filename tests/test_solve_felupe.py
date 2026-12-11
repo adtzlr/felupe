@@ -134,6 +134,101 @@ def test_felupe_solver_broken_faer(monkeypatch):
         fem.solve.FElupeSolver(backend="faer")
 
 
+class ResettableBackend:
+    "A backend which counts its resets."
+
+    def __init__(self):
+        self.resets = 0
+
+    def reset(self):
+        self.resets += 1
+
+    def __call__(self, A, b):
+        return spsolve(A, b)
+
+
+class CountingSolver(fem.solve.FElupeSolver):
+    "A default solver which counts its resets."
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.resets = 0
+
+    def reset(self):
+        self.resets += 1
+        super().reset()
+
+
+def test_felupe_solver_reset():
+    # a solver of the backend is not created by a reset
+    solver = fem.solve.FElupeSolver(backend="superlu")
+    solver.reset()
+    assert solver._solver is None
+
+    # SuperLU has no state to reset
+    A = poisson()
+    b = np.ones(A.shape[0])
+    solver(A, b)
+    solver.reset()
+
+    # a backend with a reset method is reset
+    solver._solver = ResettableBackend()
+    solver.reset()
+    solver.reset()
+    assert solver._solver.resets == 2
+    assert np.allclose(solver(A, b), spsolve(A, b))
+
+
+def test_felupe_solver_reset_newtonraphson():
+    "The default solver is reset at the beginning of each Newton-Raphson solve."
+    mesh = fem.Cube(n=3)
+    region = fem.RegionHexahedron(mesh)
+    field = fem.FieldContainer([fem.Field(region, dim=3)])
+    boundaries = fem.dof.uniaxial(field, clamped=True)
+    solid = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=2.0), field)
+    ramp = {boundaries["move"]: fem.math.linsteps([0, -0.2], num=3)}
+    step = fem.Step([solid], ramp=ramp, boundaries=boundaries)
+
+    solver = CountingSolver(backend="superlu")
+    job = fem.Job([step]).evaluate(solver=solver)
+    assert solver.resets == len(job.fnorms) == 4
+
+    # a direct evaluation of the Newton-Raphson method
+    field = fem.FieldContainer([fem.Field(region, dim=3)])
+    solid = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=2.0), field)
+    loadcase = fem.dof.uniaxial(field, move=-0.2, clamped=True, return_loadcase=True)[1]
+
+    solver = CountingSolver(backend="superlu")
+    fem.newtonraphson(items=[solid], solver=solver, verbose=0, **loadcase)
+    assert solver.resets == 1
+
+    # other solvers are not reset
+    backend = ResettableBackend()
+    fem.newtonraphson(items=[solid], solver=backend, verbose=0, **loadcase)
+    assert backend.resets == 0
+
+
+@pytest.mark.skipif(
+    not has_faer or not hasattr(fem.solve._felupe._import_faer().FaerSolver, "reset"),
+    reason="felupe-faer with FaerSolver.reset() is not installed",
+)
+def test_felupe_solver_reset_faer():
+    "The sticky fallback of FaerSolver is reset."
+    A = sp.csc_array(np.array([[1.0, 2.0], [-2.0, 1.0]]))  # non-symmetric
+    B = sp.csc_array(np.array([[2.0, 1.0], [1.0, 2.0]]))  # symmetric, same pattern
+    b = np.ones(2)
+
+    solver = fem.solve.FElupeSolver(backend="faer")
+    solver(A, b)
+    solver(B, b)
+    assert solver.solver.info["kind"] == "static_lu"
+
+    solver.reset()
+    assert np.allclose(solver(B, b), spsolve(B, b))
+    assert solver.solver.info["kind"] == "ldlt"
+    assert solver.solver.info["pattern"] == "same"
+
+
 @pytest.mark.parametrize("backend", backends)
 def test_felupe_solver_job(backend):
     "The backends and spsolve give the same results."

@@ -939,7 +939,9 @@ def newtonraphson(
         A sparse or dense solver with the signature ``x = solver(A, b)``. If None
         (default), a new instance of :class:`~felupe.solve.FElupeSolver` is used, which
         uses felupe-faer if installed by ``pip install felupe[faer]``, otherwise
-        :class:`~felupe.solve.SuperLUSolver`.
+        :class:`~felupe.solve.SuperLUSolver`. A given
+        :class:`~felupe.solve.FElupeSolver` is reset at the beginning, see
+        :meth:`FElupeSolver.reset() <felupe.solve.FElupeSolver.reset>`.
     verbose : bool or int or None, optional
         Verbosity level to control how messages are printed during evaluation. If
         1 or True and ``tqdm`` is installed, a progress bar is shown. If ``tqdm`` is
@@ -1278,6 +1280,11 @@ def newtonraphson(
     # sparsity pattern is not shared with other models
     if solver is None:
         solver = fesolve.FElupeSolver()
+
+    # start with the first decomposition of the default solver again, e.g. after the
+    # sticky fallback of felupe-faer for a singular matrix of a diverged attempt
+    if isinstance(solver, fesolve.FElupeSolver):
+        solver.reset()
 
     kwargs_solve = {}
     sig = inspect.signature(solve)

@@ -159,6 +159,27 @@ class FElupeSolver:
 
         return self._solver
 
+    def reset(self):
+        """Reset the solver of the backend at the beginning of a new Newton-Raphson
+        solve, if it was already created and if it supports a reset, see
+        :meth:`felupe_faer.FaerSolver.reset` (not available in felupe-faer 0.4.0).
+
+        The fallbacks of :class:`felupe_faer.FaerSolver` to double precision and to
+        the :math:`LU` decompositions are sticky for the analyzed sparsity pattern. A
+        reset restores the :math:`LDL^T` decomposition (and the precision) of the first
+        attempt, without a new analysis of the pattern. This is called by
+        :func:`~felupe.newtonraphson` at the beginning, i.e. for each substep of a
+        :class:`~felupe.Job`. Otherwise, e.g. the (nearly) singular matrix of a
+        diverged attempt of a cutback would move the solver on to the :math:`LU`
+        decomposition for all remaining substeps. :class:`~felupe.solve.SuperLUSolver`
+        has no state to reset.
+        """
+
+        reset = getattr(self._solver, "reset", None)
+
+        if reset is not None:
+            reset()
+
     def __repr__(self):
         args = [f"backend={self.backend!r}"]
         args += [f"{key}={value!r}" for key, value in self.kwargs.items()]

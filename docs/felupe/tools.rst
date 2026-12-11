@@ -65,7 +65,7 @@ Tools
 .. autofunction:: felupe.tools.embed
 
 .. autoclass:: felupe.solve.FElupeSolver
-   :members: backend, solver, __call__
+   :members: backend, solver, reset, __call__
 
 .. autoclass:: felupe.solve.SuperLUSolver
    :members: factorize, __call__

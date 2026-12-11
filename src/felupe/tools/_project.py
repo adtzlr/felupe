@@ -186,7 +186,7 @@ def extrapolate(values, region, average=True, mean=False):
     return w.reshape(-1, *dim)
 
 
-def project(values, region, average=True, mean=False, dV=None, solver=FElupeSolver()):
+def project(values, region, average=True, mean=False, dV=None, solver=None):
     r"""Project given values at quadrature-points to mesh-points.
 
     Parameters
@@ -207,8 +207,8 @@ def project(values, region, average=True, mean=False, dV=None, solver=FElupeSolv
         Differential volumes located at the quadrature points of the cells. If None,
         the differential volumes are taken from the region (default is None).
     solver : callable, optional
-        A function for a sparse solver with signature ``x=solver(A, b)``. Default is
-        :class:`~felupe.solve.FElupeSolver`.
+        A function for a sparse solver with signature ``x=solver(A, b)``. If None
+        (default), a new instance of :class:`~felupe.solve.FElupeSolver` is used.
 
     Returns
     -------
@@ -357,6 +357,9 @@ def project(values, region, average=True, mean=False, dV=None, solver=FElupeSolv
 
     # solve with individual right-hand-sides (per tensor-component of values)
     b = IntegralFormCartesian(values.reshape(size, *axes), v=x, dV=dV).assemble()
+    if solver is None:
+        solver = FElupeSolver()
+
     x.values[:] = solver(A, b.toarray().reshape(-1, size)).reshape(x.values.shape)
 
     return x.values.reshape(-1, *shape)

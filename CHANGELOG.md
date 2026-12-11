@@ -3,6 +3,8 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+## [12.4.0] - 2026-12-11
+
 ### Added
 - Add the optional dependency [felupe-faer](https://github.com/adtzlr/felupe-faer), a sparse direct solver based on the supernodal factorizations of [faer](https://github.com/sarah-quinones/faer-rs), installable by `pip install felupe[faer]` (felupe-faer >= 0.5.0) and included in `pip install felupe[all]` (#1332).
 - Add `fem.solve.FElupeSolver(backend=None, **kwargs)`, a solver function `x = solver(A, b)` with the backends `"faer"` (`felupe_faer.FaerSolver`) and `"superlu"` (`SuperLUSolver`) (#1332). By default, the backend `"faer"` is used if felupe-faer is installed, otherwise `"superlu"`. Keyword arguments are passed to the solver of the backend, which is created on the first call, i.e. `import felupe` does not import felupe-faer. If felupe-faer is installed but fails to import, an `ImportWarning` is emitted and the backend `"superlu"` is used. `FElupeSolver.reset()` resets the solver of the backend, if supported (`FaerSolver.reset()` of felupe-faer >= 0.5.0), and it is called by `newtonraphson()` at the beginning of each solve, i.e. for each substep of a job. The sticky fallback of felupe-faer to its `LU` decomposition, e.g. after the (nearly) singular matrix of a diverged attempt of a cutback, then applies only to the substep, not to all remaining substeps.

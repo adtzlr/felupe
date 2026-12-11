@@ -162,7 +162,7 @@ class FElupeSolver:
     def reset(self):
         """Reset the solver of the backend at the beginning of a new Newton-Raphson
         solve, if it was already created and if it supports a reset, see
-        :meth:`felupe_faer.FaerSolver.reset` (not available in felupe-faer 0.4.0).
+        :meth:`felupe_faer.FaerSolver.reset` (felupe-faer >= 0.5.0).
 
         The fallbacks of :class:`felupe_faer.FaerSolver` to double precision and to
         the :math:`LU` decompositions are sticky for the analyzed sparsity pattern. A

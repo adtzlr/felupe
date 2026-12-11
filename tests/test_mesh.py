@@ -2,6 +2,8 @@
 
 import pathlib
 import tempfile
+import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -453,6 +455,26 @@ def test_mesh_fill_between():
 
     assert np.all(region.dV > 0)
 
+    # line-meshes embedded in 3d-space give a quad-mesh embedded in 3d-space
+    line = fem.mesh.Line(n=3).expand(n=0).expand(n=0)
+    surface = line.fill_between(line.translate(1, axis=1), n=3)
+    assert surface.cell_type == "quad" and surface.dim == 3
+
+    # errors (#1325)
+    rect = fem.Rectangle(n=3)
+
+    with pytest.raises(ValueError, match="quad-meshes embedded in 3d-space"):
+        fem.mesh.fill_between(rect, rect.translate(1, axis=1), n=3)  # 2d-space
+
+    with pytest.raises(ValueError, match="2d- and 3d-space"):
+        fem.mesh.fill_between(line.copy(points=line.points[:, :2]), line, n=3)
+
+    with pytest.raises(ValueError, match="equal number of points"):
+        fem.mesh.fill_between(bottom, fem.Rectangle(n=3).expand(n=0), n=3)
+
+    with pytest.raises(NotImplementedError):
+        fem.mesh.fill_between(bottom.triangulate(), top.triangulate(), n=3)
+
 
 def test_mesh_extrude():
     # straight path: equal to expand
@@ -567,6 +589,12 @@ def test_mesh_extrude():
 
     with pytest.raises(ValueError):
         fem.mesh.extrude(fem.Rectangle(n=3), [[0, 0], [1, 0]])
+
+    # a section with an inconsistent orientation of its cells (#1325)
+    mixed = fem.Rectangle(n=3).flip(np.array([True, False, False, False]))
+
+    with pytest.raises(ValueError, match="inconsistent orientation"):
+        fem.mesh.extrude(mixed, [[0, 0, 0], [0, 0, 1], [0, 0, 2]])
 
 
 def test_circle():
@@ -736,6 +764,194 @@ def test_expand_revolve_quadratic():
     assert len(new_mesh.cells) == 8
 
 
+def test_revolve_full_turn():
+    "A full turn is closed in both directions and for any start angle (#1318)."
+
+    rect = fem.Rectangle(a=(0, 1), b=(1, 2), n=3)
+    quad9 = rect.add_midpoints_edges().add_midpoints_faces()
+
+    # quadratic meshes are revolved with an additional layer of points per cell
+    for mesh, npoints in [(rect, 9 * 8), (quad9, 25 * 16)]:
+        for phi in [
+            360,
+            -360,
+            np.linspace(0, -360, 9),
+            np.linspace(90, 450, 9),
+        ]:
+            new_mesh = mesh.revolve(n=9, phi=phi)
+
+            # the last layer of points is merged with the first one
+            assert new_mesh.npoints == npoints
+            assert len(np.unique(new_mesh.points.round(10), axis=0)) == npoints
+            assert np.unique(new_mesh.cells).size == npoints
+
+            points = fem.math.revolve_points(mesh.points, n=9, phi=phi)
+            assert len(points) == mesh.npoints * 8
+
+    # the values of a revolved field are given on the points of the closed mesh
+    field = fem.FieldContainer([fem.FieldAxisymmetric(fem.RegionQuad(rect), dim=2)])
+    field[0].values[:] = rect.points / 10
+
+    for phi in [-360, np.linspace(0, -360, 9)]:
+        new_field = field.revolve(n=9, phi=phi)
+        assert np.allclose(new_field[0].values, new_field.region.mesh.points / 10)
+
+    # not a full turn
+    assert rect.revolve(n=9, phi=-180).npoints == 9 * 9
+    assert rect.revolve(n=9, phi=361).npoints == 9 * 9
+
+
+def test_tools_positive_volumes():
+    "Expanded, revolved and filled meshes have positive volumes (#1319)."
+
+    def volumes(mesh):
+        region = {
+            "line": lambda m: fem.Region(m, fem.Line(), fem.GaussLegendre(1, dim=1)),
+            "quad": fem.RegionQuad,
+            "hexahedron": fem.RegionHexahedron,
+            "hexahedron27": fem.RegionTriQuadraticHexahedron,
+        }[mesh.cell_type](mesh)
+        return fem.math.det(region.dXdr)
+
+    rect = fem.Rectangle(a=(0, 1), b=(1, 2), n=3)
+    quad9 = rect.add_midpoints_edges().add_midpoints_faces()
+    line = fem.mesh.Line(n=4)
+    bottom = line.copy(points=np.pad(line.points, ((0, 0), (0, 1))))
+    top = line.copy(points=bottom.points + np.array([0, 1]))
+
+    meshes = [
+        fem.mesh.expand(fem.Point(), n=3, z=-1),
+        fem.mesh.expand(line, n=3, z=-1),
+        fem.mesh.expand(rect, n=3, z=-1),
+        fem.mesh.expand(rect, z=[0, -0.5, -1]),
+        fem.mesh.expand(quad9, n=3, z=-1),
+        fem.mesh.revolve(line.translate(1, axis=0), n=5, phi=-90),
+        fem.mesh.revolve(rect, n=5, phi=-90, axis=0),
+        fem.mesh.revolve(rect, n=5, phi=90, axis=1),
+        fem.mesh.revolve(rect, n=9, phi=-360, axis=0),
+        fem.mesh.revolve(quad9, n=3, phi=-90, axis=0),
+        fem.mesh.revolve(quad9, n=3, phi=-360, axis=0),
+        fem.mesh.fill_between(top, bottom, n=3),
+        fem.mesh.fill_between(
+            rect.expand(n=1, z=0).translate(1, axis=2), rect.expand(n=1, z=0), n=3
+        ),
+    ]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no warnings of negative volumes
+
+        for mesh in meshes:
+            assert np.all(volumes(mesh) > 0)
+
+    # the sweep direction is reversed, the cells in the base plane are unchanged
+    cells = fem.mesh.expand(rect, n=3, z=1).cells
+    assert np.all(
+        fem.mesh.expand(rect, n=3, z=-1).cells == cells[:, [4, 5, 6, 7, 0, 1, 2, 3]]
+    )
+
+    cells = fem.mesh.revolve(rect, n=5, phi=90).cells
+    assert np.all(
+        fem.mesh.revolve(rect, n=5, phi=-90).cells == cells[:, [4, 5, 6, 7, 0, 1, 2, 3]]
+    )
+
+    # meshes embedded in a higher-dimensional space are not changed
+    curve = fem.mesh.revolve(fem.Point(a=1), n=5, phi=-90)
+    assert np.all(fem.mesh.expand(curve, n=3, z=-1).cells == curve.expand(n=3).cells)
+
+
+def test_orient_cells():
+    "Reversed cells of all supported cell types are reoriented (#1321)."
+
+    def region(mesh):
+        return {
+            "triangle4": fem.RegionTriangleMINI,
+            "tetra5": fem.RegionTetraMINI,
+            "triangle": fem.RegionTriangle,
+            "triangle6": fem.RegionQuadraticTriangle,
+            "tetra": fem.RegionTetra,
+            "tetra10": fem.RegionQuadraticTetra,
+            "quad": fem.RegionQuad,
+            "quad8": fem.RegionQuadraticQuad,
+            "quad9": fem.RegionBiQuadraticQuad,
+            "hexahedron": fem.RegionHexahedron,
+            "hexahedron20": fem.RegionQuadraticHexahedron,
+            "hexahedron27": fem.RegionTriQuadraticHexahedron,
+        }[mesh.cell_type](mesh)
+
+    rect = fem.Rectangle(n=3)
+    cube = fem.Cube(n=3)
+
+    meshes = [
+        rect.triangulate(),
+        rect.triangulate().add_midpoints_edges(),
+        rect.triangulate().add_midpoints_faces(cell_type="triangle4"),  # MINI
+        cube.triangulate(),
+        cube.triangulate().add_midpoints_edges(),
+        cube.triangulate().add_midpoints_volumes(cell_type="tetra5"),  # MINI
+        rect,
+        rect.add_midpoints_edges(),
+        rect.add_midpoints_edges().add_midpoints_faces(),
+        cube,
+        cube.add_midpoints_edges(),
+        cube.add_midpoints_edges().add_midpoints_faces().add_midpoints_volumes(),
+    ]
+
+    for mesh in meshes:
+        volume = region(mesh).dV.sum()
+
+        # all cells are reversed by a mirrored coordinate
+        points = mesh.points.copy()
+        points[:, 0] *= -1
+        mirrored = mesh.copy(points=points)
+
+        with pytest.raises(fem.NegativeVolumeError):
+            region(mirrored)
+
+        oriented, mask = mirrored.orient_cells(return_mask=True)
+        assert np.all(mask)
+        assert np.allclose(oriented.points, mirrored.points)
+        assert np.isclose(region(oriented).dV.sum(), volume)
+
+        # some cells are reversed
+        cells = oriented.cells.copy()
+        cells[::2] = mirrored.cells[::2]
+        mixed = mirrored.copy(cells=cells)
+
+        oriented, mask = mixed.orient_cells(return_mask=True)
+        assert np.all(mask[::2]) and not np.any(mask[1::2])
+        assert np.isclose(region(oriented).dV.sum(), volume)
+
+        # a correct mesh is not changed
+        assert np.all(mesh.orient_cells().cells == mesh.cells)
+
+    # another order of the points than the one of the cell type is not a reflection
+    mesh = cube.triangulate().add_midpoints_edges()
+    mesh.update(cells=mesh.cells[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]])
+
+    with pytest.raises(fem.NegativeVolumeError, match="convention"):
+        mesh.orient_cells()
+
+    # embedded meshes have no orientation
+    with pytest.raises(ValueError):
+        rect.copy(points=np.pad(rect.points, ((0, 0), (0, 1)))).orient_cells()
+
+    # line-meshes are not supported
+    with pytest.raises(NotImplementedError):
+        fem.mesh.Line(n=4).orient_cells()
+
+    with pytest.raises(NotImplementedError):
+        fem.Mesh(cube.points, cube.cells[:, :6], "wedge").orient_cells()
+
+    with pytest.raises(NotImplementedError, match="bubble"):
+        cube.triangulate().add_midpoints_volumes().orient_cells()  # cell type None
+
+    # an element whose reflection doesn't map its points onto its points
+    element = SimpleNamespace(points=np.array([[0, 0], [1, 0], [0.5, 1]]))
+
+    with pytest.raises(NotImplementedError):
+        fem.mesh._orient._reflection(element)
+
+
 def test_subdivide():
 
     mesh = fem.Rectangle(n=3)
@@ -786,5 +1002,8 @@ if __name__ == "__main__":
     test_expand()
     test_interpolate_line()
     test_expand_revolve_quadratic()
+    test_revolve_full_turn()
+    test_tools_positive_volumes()
+    test_orient_cells()
     test_subdivide()
     test_get_set_xyz()

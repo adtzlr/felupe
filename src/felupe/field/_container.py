@@ -483,7 +483,7 @@ class FieldContainer:
             rotation_angles = phi
             n = len(rotation_angles)
 
-        if rotation_angles[-1] == 360:
+        if np.isclose(abs(rotation_angles[-1] - rotation_angles[0]), 360):
             rotation_angles = rotation_angles[:-1]
 
         new_values = []

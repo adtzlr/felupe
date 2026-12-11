@@ -233,7 +233,7 @@ A three-dimensional example demonstrates a combination of two different expansio
     face = fem.mesh.concatenate([
         transition, 
         transition.mirror(normal=[1, 0, 0]),
-        fem.mesh.Line(a=-1.5, b=-1, n=6).revolve(n=21, phi=180, axis=2).flip(),
+        fem.mesh.Line(a=-1.5, b=-1, n=6).revolve(n=21, phi=180, axis=2),
         rect
     ])
 

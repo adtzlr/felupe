@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import warnings
 from copy import deepcopy
 
 import numpy as np
 
 from ..math import det, inv
+from ..mesh import NegativeVolumeError
 from ..view._backends import take_screenshot
 
 
@@ -37,6 +37,13 @@ class Region:
         A flag to activate a compressed storage of the element shape functions and their
         gradients for a uniform grid mesh. This is a performance feature. Default is
         False.
+    check_volumes : bool, optional
+        A flag to check the volumes of the cells at the quadrature points (default is
+        True). If True and the gradient is evaluated, a
+        :class:`~felupe.NegativeVolumeError` is raised if the determinant of the
+        geometric gradient :math:`\det(\partial \boldsymbol{X} / \partial
+        \boldsymbol{r})` is negative or zero at a quadrature point of a cell. Reversed
+        cells are fixed by :meth:`Mesh.orient_cells() <felupe.Mesh.orient_cells>`.
 
     Attributes
     ----------
@@ -134,9 +141,19 @@ class Region:
 
     """
 
-    def __init__(self, mesh, element, quadrature, grad=True, hess=False, uniform=False):
+    def __init__(
+        self,
+        mesh,
+        element,
+        quadrature,
+        grad=True,
+        hess=False,
+        uniform=False,
+        check_volumes=True,
+    ):
         self.evaluate_gradient = grad
         self.evaluate_hessian = hess
+        self.check_volumes = check_volumes
         self.dtype = None
         self.reload(mesh=mesh, element=element, quadrature=quadrature, uniform=uniform)
 
@@ -269,6 +286,7 @@ class Region:
         grad=None,
         hess=None,
         uniform=None,
+        check_volumes=None,
     ):
         r"""Reload the numeric region inplace.
 
@@ -296,6 +314,11 @@ class Region:
             A flag to activate a compressed storage of the element shape functions and
             their gradients for a uniform grid mesh. This is a performance feature.
             Default is None.
+        check_volumes : bool or None, optional
+            A flag to check the volumes of the cells at the quadrature points (default
+            is None). If True and the gradient is evaluated, a
+            :class:`~felupe.NegativeVolumeError` is raised if the determinant of the
+            geometric gradient is negative or zero at a quadrature point of a cell.
 
         Notes
         -----
@@ -351,6 +374,9 @@ class Region:
         if uniform is None:
             uniform = False
 
+        if check_volumes is not None:
+            region.check_volumes = check_volumes
+
         region.uniform = uniform
 
         region._evaluate()
@@ -358,6 +384,39 @@ class Region:
         # keep the precision of the region
         if region.dtype is not None:
             region.astype(region.dtype, copy=False)
+
+    def _raise_negative_volumes(self, J, negative):
+        "Raise an error for negative or zero volumes of the cells."
+
+        negative_any = np.any(negative, axis=0)
+        negative_all = np.all(J < 0, axis=0)
+        cells_reversed = np.where(negative_all)[0]
+        cells_distorted = np.where(negative_any & ~negative_all)[0]
+
+        message = [
+            f"Negative or zero volumes for {np.sum(negative_any)} cells \n ",
+            f"{np.where(negative_any)[0]}\n",
+        ]
+
+        if len(cells_reversed) > 0:
+            message += [
+                f"The {len(cells_reversed)} cells \n {cells_reversed}\n are reversed, ",
+                "i.e. their volumes are negative at all quadrature points. Try ",
+                "``mesh = mesh.orient_cells()`` and create or reload the region with ",
+                "the oriented mesh, e.g. by ``region.reload(mesh)``.\n",
+            ]
+
+        if len(cells_distorted) > 0:
+            message += [
+                f"The {len(cells_distorted)} cells \n {cells_distorted}\n are ",
+                "distorted or degenerated, i.e. their volumes are negative or zero ",
+                "only at some of the quadrature points, or zero. A reflection of ",
+                "their points doesn't fix them.\n",
+            ]
+
+        message += ["The check is disabled by ``check_volumes=False``."]
+
+        raise NegativeVolumeError("".join(message))
 
     def _evaluate(self):
         "Evaluate the arrays of the region from the undeformed coordinates of the mesh."
@@ -390,22 +449,20 @@ class Region:
 
             # determinant and inverse of dXdr
             J = det(region.dXdr)
+
+            # check for negative or zero volumes of the cells at the quadrature points:
+            # by the sign of the determinant, not of the differential volumes, because
+            # some quadratures have negative weights
+            if getattr(region, "check_volumes", True):
+                negative = J <= 0
+
+                if np.any(negative):
+                    region._raise_negative_volumes(J, negative)
+
             region.drdX = inv(region.dXdr, determinant=J)
 
             # numeric **differential volume element**
             region.dV = np.multiply(J, region.quadrature.weights.reshape(-1, 1), out=J)
-
-            # check for negative **differential volume elements**
-            if np.any(region.dV < 0):
-                cells_negative_volume = np.where(np.any(region.dV < 0, axis=0))[0]
-                message_negative_volumes = "".join(
-                    [
-                        f"Negative volumes for cells \n {cells_negative_volume}\n",
-                        "Try ``mesh.flip(np.any(region.dV < 0, axis=0))`` ",
-                        "and re-create the region.",
-                    ]
-                )
-                warnings.warn(message_negative_volumes)
 
             # Partial derivative of element shape function w.r.t. undeformed
             # coordinates

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from functools import partial
+
 from ..element import (
     ArbitraryOrderLagrange,
     BiQuadraticQuad,
@@ -30,14 +32,21 @@ from ._region import Region
 class RegionConstantQuad(Region):
     "A region with a constant quad element."
 
+    cell_type = "quad"
+    Element = ConstantQuad
+    Quadrature = staticmethod(partial(GaussLegendre, order=1, dim=2))
+
     def __init__(
         self,
         mesh,
-        quadrature=GaussLegendre(order=1, dim=2),
+        quadrature=None,
         grad=False,
         **kwargs,
     ):
-        element = ConstantQuad()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
@@ -65,15 +74,20 @@ class RegionQuad(Region):
        >>> region.plot().show()
     """
 
-    def __init__(
-        self, mesh, quadrature=GaussLegendre(order=1, dim=2), grad=True, **kwargs
-    ):
+    cell_type = "quad"
+    Element = Quad
+    Quadrature = staticmethod(partial(GaussLegendre, order=1, dim=2))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
         if "container" in type(mesh).__name__.lower():
             raise TypeError(
                 "A mesh container is not supported by a region, use a mesh instead."
             )
 
-        element = Quad()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         if len(mesh.cells.T) > 4:
             mesh = Mesh(mesh.points, mesh.cells[:, :4], "quad")
@@ -105,15 +119,20 @@ class RegionQuadraticQuad(Region):
        >>> region.plot().show()
     """
 
-    def __init__(
-        self, mesh, quadrature=GaussLegendre(order=2, dim=2), grad=True, **kwargs
-    ):
+    cell_type = "quad8"
+    Element = QuadraticQuad
+    Quadrature = staticmethod(partial(GaussLegendre, order=2, dim=2))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
         if "container" in type(mesh).__name__.lower():
             raise TypeError(
                 "A mesh container is not supported by a region, use a mesh instead."
             )
 
-        element = QuadraticQuad()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         if len(mesh.cells.T) > 8:
             mesh = Mesh(mesh.points, mesh.cells[:, :8], "quad8")
@@ -146,10 +165,15 @@ class RegionBiQuadraticQuad(Region):
        >>> region.plot().show()
     """
 
-    def __init__(
-        self, mesh, quadrature=GaussLegendre(order=2, dim=2), grad=True, **kwargs
-    ):
-        element = BiQuadraticQuad()
+    cell_type = "quad9"
+    Element = BiQuadraticQuad
+    Quadrature = staticmethod(partial(GaussLegendre, order=2, dim=2))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
@@ -183,17 +207,24 @@ class RegionQuadBoundary(RegionBoundary):
         element and a numeric integration scheme (quadrature rule).
     """
 
+    cell_type = "quad"
+    Element = Quad
+    Quadrature = staticmethod(partial(GaussLegendreBoundary, order=1, dim=2))
+
     def __init__(
         self,
         mesh,
-        quadrature=GaussLegendreBoundary(order=1, dim=2),
+        quadrature=None,
         grad=True,
         only_surface=True,
         mask=None,
         ensure_3d=False,
         **kwargs,
     ):
-        element = Quad()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         super().__init__(
             mesh,
@@ -236,17 +267,24 @@ class RegionQuadraticQuadBoundary(RegionBoundary):
         element and a numeric integration scheme (quadrature rule).
     """
 
+    cell_type = "quad8"
+    Element = QuadraticQuad
+    Quadrature = staticmethod(partial(GaussLegendreBoundary, order=2, dim=2))
+
     def __init__(
         self,
         mesh,
-        quadrature=GaussLegendreBoundary(order=2, dim=2),
+        quadrature=None,
         grad=True,
         only_surface=True,
         mask=None,
         ensure_3d=False,
         **kwargs,
     ):
-        element = QuadraticQuad()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         super().__init__(
             mesh,
@@ -289,17 +327,24 @@ class RegionBiQuadraticQuadBoundary(RegionBoundary):
         element and a numeric integration scheme (quadrature rule).
     """
 
+    cell_type = "quad9"
+    Element = BiQuadraticQuad
+    Quadrature = staticmethod(partial(GaussLegendreBoundary, order=2, dim=2))
+
     def __init__(
         self,
         mesh,
-        quadrature=GaussLegendreBoundary(order=2, dim=2),
+        quadrature=None,
         grad=True,
         only_surface=True,
         mask=None,
         ensure_3d=False,
         **kwargs,
     ):
-        element = BiQuadraticQuad()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         super().__init__(
             mesh,
@@ -316,14 +361,21 @@ class RegionBiQuadraticQuadBoundary(RegionBoundary):
 class RegionConstantHexahedron(Region):
     "A region with a constant hexahedron element."
 
+    cell_type = "hexahedron"
+    Element = ConstantHexahedron
+    Quadrature = staticmethod(partial(GaussLegendre, order=1, dim=3))
+
     def __init__(
         self,
         mesh,
-        quadrature=GaussLegendre(order=1, dim=3),
+        quadrature=None,
         grad=False,
         **kwargs,
     ):
-        element = ConstantHexahedron()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
@@ -349,17 +401,40 @@ class RegionHexahedron(Region):
          Hessian evaluated: False
 
        >>> region.plot().show()
+
+    The cell type, the element and the default quadrature of the template are class
+    attributes, which are also available without a region. ``Element`` is the class of
+    the element and ``Quadrature`` returns a new instance of the default quadrature,
+    which is used if ``quadrature=None``.
+
+    >>> fem.RegionHexahedron.cell_type
+    'hexahedron'
+
+    >>> element = fem.RegionHexahedron.Element()
+    >>> element.points.shape
+    (8, 3)
+
+    >>> quadrature = fem.RegionHexahedron.Quadrature()
+    >>> quadrature.points.shape
+    (8, 3)
+
+    >>> region = fem.RegionHexahedron(mesh, quadrature=quadrature)
     """
 
-    def __init__(
-        self, mesh, quadrature=GaussLegendre(order=1, dim=3), grad=True, **kwargs
-    ):
+    cell_type = "hexahedron"
+    Element = Hexahedron
+    Quadrature = staticmethod(partial(GaussLegendre, order=1, dim=3))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
         if "container" in type(mesh).__name__.lower():
             raise TypeError(
                 "A mesh container is not supported by a region, use a mesh instead."
             )
 
-        element = Hexahedron()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         if len(mesh.cells.T) > 8:
             mesh = Mesh(mesh.points, mesh.cells[:, :8], "hexahedron")
@@ -396,16 +471,23 @@ class RegionHexahedronBoundary(RegionBoundary):
         element and a numeric integration scheme (quadrature rule).
     """
 
+    cell_type = "hexahedron"
+    Element = Hexahedron
+    Quadrature = staticmethod(partial(GaussLegendreBoundary, order=1, dim=3))
+
     def __init__(
         self,
         mesh,
-        quadrature=GaussLegendreBoundary(order=1, dim=3),
+        quadrature=None,
         grad=True,
         only_surface=True,
         mask=None,
         **kwargs,
     ):
-        element = Hexahedron()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(
             mesh,
             element,
@@ -441,15 +523,20 @@ class RegionQuadraticHexahedron(Region):
        >>> region.plot().show()
     """
 
-    def __init__(
-        self, mesh, quadrature=GaussLegendre(order=2, dim=3), grad=True, **kwargs
-    ):
+    cell_type = "hexahedron20"
+    Element = QuadraticHexahedron
+    Quadrature = staticmethod(partial(GaussLegendre, order=2, dim=3))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
         if "container" in type(mesh).__name__.lower():
             raise TypeError(
                 "A mesh container is not supported by a region, use a mesh instead."
             )
 
-        element = QuadraticHexahedron()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         if len(mesh.cells.T) > 20:
             mesh = Mesh(mesh.points, mesh.cells[:, :20], "hexahedron20")
@@ -486,16 +573,23 @@ class RegionQuadraticHexahedronBoundary(RegionBoundary):
         element and a numeric integration scheme (quadrature rule).
     """
 
+    cell_type = "hexahedron20"
+    Element = QuadraticHexahedron
+    Quadrature = staticmethod(partial(GaussLegendreBoundary, order=2, dim=3))
+
     def __init__(
         self,
         mesh,
-        quadrature=GaussLegendreBoundary(order=2, dim=3),
+        quadrature=None,
         grad=True,
         only_surface=True,
         mask=None,
         **kwargs,
     ):
-        element = QuadraticHexahedron()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(
             mesh,
             element,
@@ -532,10 +626,15 @@ class RegionTriQuadraticHexahedron(Region):
        >>> region.plot().show()
     """
 
-    def __init__(
-        self, mesh, quadrature=GaussLegendre(order=2, dim=3), grad=True, **kwargs
-    ):
-        element = TriQuadraticHexahedron()
+    cell_type = "hexahedron27"
+    Element = TriQuadraticHexahedron
+    Quadrature = staticmethod(partial(GaussLegendre, order=2, dim=3))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
@@ -569,16 +668,23 @@ class RegionTriQuadraticHexahedronBoundary(RegionBoundary):
         element and a numeric integration scheme (quadrature rule).
     """
 
+    cell_type = "hexahedron27"
+    Element = TriQuadraticHexahedron
+    Quadrature = staticmethod(partial(GaussLegendreBoundary, order=2, dim=3))
+
     def __init__(
         self,
         mesh,
-        quadrature=GaussLegendreBoundary(order=2, dim=3),
+        quadrature=None,
         grad=True,
         only_surface=True,
         mask=None,
         **kwargs,
     ):
-        element = TriQuadraticHexahedron()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(
             mesh,
             element,
@@ -650,15 +756,20 @@ class RegionTriangle(Region):
        >>> region.plot().show()
     """
 
-    def __init__(
-        self, mesh, quadrature=TriangleQuadrature(order=1), grad=True, **kwargs
-    ):
+    cell_type = "triangle"
+    Element = Triangle
+    Quadrature = staticmethod(partial(TriangleQuadrature, order=1))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
         if "container" in type(mesh).__name__.lower():
             raise TypeError(
                 "A mesh container is not supported by a region, use a mesh instead."
             )
 
-        element = Triangle()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         if len(mesh.cells.T) > 3:
             m = Mesh(mesh.points, mesh.cells[:, :3], "triangle")
@@ -692,13 +803,20 @@ class RegionTetra(Region):
        >>> region.plot().show()
     """
 
-    def __init__(self, mesh, quadrature=TetraQuadrature(order=1), grad=True, **kwargs):
+    cell_type = "tetra"
+    Element = Tetra
+    Quadrature = staticmethod(partial(TetraQuadrature, order=1))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
         if "container" in type(mesh).__name__.lower():
             raise TypeError(
                 "A mesh container is not supported by a region, use a mesh instead."
             )
 
-        element = Tetra()
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
 
         if len(mesh.cells.T) > 4:
             m = Mesh(mesh.points, mesh.cells[:, :4], "tetra")
@@ -732,15 +850,22 @@ class RegionTriangleMINI(Region):
        >>> region.plot().show()
     """
 
+    cell_type = "triangle"
+    Element = TriangleMINI
+    Quadrature = staticmethod(partial(TriangleQuadrature, order=2))
+
     def __init__(
         self,
         mesh,
-        quadrature=TriangleQuadrature(order=2),
+        quadrature=None,
         grad=True,
         bubble_multiplier=0.1,
         **kwargs,
     ):
-        element = TriangleMINI(bubble_multiplier=bubble_multiplier)
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element(bubble_multiplier=bubble_multiplier)
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
@@ -768,15 +893,22 @@ class RegionTetraMINI(Region):
        >>> region.plot().show()
     """
 
+    cell_type = "tetra"
+    Element = TetraMINI
+    Quadrature = staticmethod(partial(TetraQuadrature, order=2))
+
     def __init__(
         self,
         mesh,
-        quadrature=TetraQuadrature(order=2),
+        quadrature=None,
         grad=True,
         bubble_multiplier=0.1,
         **kwargs,
     ):
-        element = TetraMINI(bubble_multiplier=bubble_multiplier)
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element(bubble_multiplier=bubble_multiplier)
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
@@ -804,10 +936,15 @@ class RegionQuadraticTriangle(Region):
        >>> region.plot().show()
     """
 
-    def __init__(
-        self, mesh, quadrature=TriangleQuadrature(order=2), grad=True, **kwargs
-    ):
-        element = QuadraticTriangle()
+    cell_type = "triangle6"
+    Element = QuadraticTriangle
+    Quadrature = staticmethod(partial(TriangleQuadrature, order=2))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
@@ -835,26 +972,43 @@ class RegionQuadraticTetra(Region):
        >>> region.plot().show()
     """
 
-    def __init__(self, mesh, quadrature=TetraQuadrature(order=2), grad=True, **kwargs):
-        element = QuadraticTetra()
+    cell_type = "tetra10"
+    Element = QuadraticTetra
+    Quadrature = staticmethod(partial(TetraQuadrature, order=2))
+
+    def __init__(self, mesh, quadrature=None, grad=True, **kwargs):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
 class RegionVertex(Region):
     "A region with a vertex element."
 
-    def __init__(
-        self, mesh, quadrature=GaussLegendre(order=0, dim=1), grad=False, **kwargs
-    ):
-        element = Vertex()
+    cell_type = "vertex"
+    Element = Vertex
+    Quadrature = staticmethod(partial(GaussLegendre, order=0, dim=1))
+
+    def __init__(self, mesh, quadrature=None, grad=False, **kwargs):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
 class RegionTruss(Region):
     "A region with a truss element."
 
-    def __init__(
-        self, mesh, quadrature=GaussLobatto(order=0, dim=1), grad=False, **kwargs
-    ):
-        element = Line()
+    cell_type = "line"
+    Element = Line
+    Quadrature = staticmethod(partial(GaussLobatto, order=0, dim=1))
+
+    def __init__(self, mesh, quadrature=None, grad=False, **kwargs):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)

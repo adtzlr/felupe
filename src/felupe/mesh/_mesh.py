@@ -19,6 +19,7 @@ from ._convert import (
 )
 from ._discrete_geometry import DiscreteGeometry
 from ._dual import dual
+from ._orient import orient_cells
 from ._tools import (
     expand,
     extrude,
@@ -1168,14 +1169,15 @@ class Mesh(DiscreteGeometry):
         Examples
         --------
         A quad mesh with negative cell volumes occurs if one coordinate axis is
-        multiplied by -1. The error pops up if a region is created with this mesh.
+        multiplied by -1. A region raises a :class:`~felupe.NegativeVolumeError` with
+        this mesh, unless the check is disabled by ``check_volumes=False``.
 
         >>> import numpy as np
         >>> import felupe as fem
         >>>
         >>> mesh = fem.Rectangle(n=3)
         >>> mesh.update(points=mesh.points * np.array([[-1, 1]]))
-        >>> region = fem.RegionQuad(mesh)
+        >>> region = fem.RegionQuad(mesh, check_volumes=False)
 
         The sum of the differential volumes :math:`V = \sum_c \sum_q dV_{qc}` is
         evaluated to -1.0.
@@ -1210,9 +1212,66 @@ class Mesh(DiscreteGeometry):
         --------
         felupe.mesh.flip : Ensure positive cell volumes for `tria`, `tetra`, `quad` and
             `hexahedron` cell types.
+        felupe.Mesh.orient_cells : Return a mesh with reordered points of the reversed
+            cells to ensure positive cell volumes.
 
         """
         return as_mesh(flip(self, mask=mask))
+
+    def orient_cells(self, return_mask=False):
+        r"""Return a mesh with reordered points of the reversed cells to ensure
+        positive cell volumes.
+
+        The cells are classified by the sign of the determinant of the geometric
+        gradient :math:`\det(\partial \boldsymbol{X} / \partial \boldsymbol{r})` at
+        the quadrature points of the default quadrature of the cell type. A cell with
+        negative volumes at all of its quadrature points is reversed, and its points
+        are reordered by the reflection of its reference element. A cell with negative
+        or zero volumes only at some of its quadrature points (or with zero volumes) is
+        distorted or degenerated. A reflection doesn't fix it and a
+        :class:`~felupe.NegativeVolumeError` is raised.
+
+        Parameters
+        ----------
+        return_mask : bool, optional
+            A flag to return the mask of the reordered cells (default is False).
+
+        Returns
+        -------
+        Mesh
+            A copy of the mesh with reordered points of the reversed cells. The points
+            and the order of the cells are not changed.
+        ndarray of bool, optional
+            The mask of the reordered cells, only returned if ``return_mask=True``.
+
+        Notes
+        -----
+        ..  note::
+            A region, which was created before with the mesh, must be created again or
+            reloaded with the oriented mesh, e.g. by ``region.reload(mesh)``.
+
+        Examples
+        --------
+        Some mesh generators order the points of tetrahedrons the other way round.
+
+        >>> import felupe as fem
+        >>>
+        >>> mesh = fem.Cube(n=3).triangulate()
+        >>> mesh.update(cells=mesh.cells[:, [0, 2, 1, 3]])
+        >>> mesh_oriented, mask = mesh.orient_cells(return_mask=True)
+        >>> print(mask.sum())
+        48
+
+        >>> region = fem.RegionTetra(mesh_oriented)
+        >>> print(region.dV.sum().round(10))
+        1.0
+
+        See Also
+        --------
+        felupe.mesh.orient_cells : Return a mesh with reordered points of the reversed
+            cells to ensure positive cell volumes.
+        """
+        return orient_cells(self, return_mask=return_mask)
 
     def mirror(self, normal=(1, 0, 0), centerpoint=(0, 0, 0), axis=None):
         """Mirror points by plane normal and ensure positive cell volumes for

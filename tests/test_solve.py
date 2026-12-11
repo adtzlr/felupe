@@ -526,6 +526,96 @@ def test_superlu_perturbation_fallback():
     assert solver.backward_error(A, z, b) > 1e-3
 
 
+def test_nested_dissection():
+    "The nested dissection ordering is a permutation, also for special structures."
+
+    K, b = stiffness()
+    n = K.shape[0]
+
+    # a dense row and column, e.g. of the center point of a multi-point constraint
+    rows, cols = np.zeros(n, dtype=int), np.arange(1, n + 1)
+    dense = sp.csr_array((np.ones(n), (rows, cols)), shape=(n + 1, n + 1))
+    dense = sp.block_diag([sp.eye_array(1), K]) + dense + dense.T
+
+    matrices = [
+        K,
+        sp.csr_array((0, 0)),
+        sp.eye_array(1),
+        sp.csr_array(np.ones((3, 3))),
+        sp.csr_array(np.ones((100, 100))),  # no separator
+        sp.kron(
+            sp.diags_array([1.0, 1.0, 1.0], offsets=[-1, 0, 1], shape=(11, 11)),
+            np.ones((9, 9)),
+        ),
+        sp.block_diag([K, K, sp.eye_array(2)]),  # several connected components
+        sp.triu(K).tocsr(),  # a non-symmetric structure
+        dense,
+    ]
+
+    for A in matrices:
+        perm = fem.solve.nested_dissection(A)
+        assert np.array_equal(np.sort(perm), np.arange(A.shape[0]))
+
+    # the dense row is ordered last (for larger matrices with a median degree)
+    mesh = fem.Cube(n=11)
+    field = fem.FieldContainer([fem.Field(fem.RegionHexahedron(mesh), dim=3)])
+    K = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=2.0), field).assemble.matrix()
+    n = K.shape[0]
+
+    # the rows of a point are kept together
+    perm = fem.solve.nested_dissection(K).reshape(-1, 3)
+    assert np.all(perm // 3 == perm[:, :1] // 3)
+
+    dense = sp.csr_array(
+        (np.ones(n), (np.full(n, n), np.arange(n))), shape=(n + 1, n + 1)
+    )
+    A = sp.block_diag([K, sp.eye_array(1)]) + dense + dense.T
+    assert fem.solve.nested_dissection(A)[-1] == n
+
+    # the fill-in of a cube is reduced by the nested dissection ordering
+    nnz = {}
+    for permc_spec in ["MMD_AT_PLUS_A", "ND"]:
+        lu = fem.solve.SuperLUSolver(permc_spec=permc_spec).factorize(A)
+        lu = getattr(lu, "lu", lu)
+        nnz[permc_spec] = lu.L.nnz + lu.U.nnz
+
+    assert nnz["ND"] < nnz["MMD_AT_PLUS_A"]
+
+
+def test_superlu_nested_dissection():
+    "A nested dissection ordering, evaluated only once per sparsity pattern."
+
+    K, b = stiffness()
+    x = spsolve(K.tocsc(), b)
+
+    solver = RecordingSolver(permc_spec="ND")
+    assert np.allclose(solver(K, b), x)
+    assert solver.thresholds == [0.0]
+
+    # multiple right-hand sides
+    X = solver(K, np.vstack([b, -2 * b]).T)
+    assert np.allclose(X, np.vstack([x, -2 * x]).T)
+
+    # the factorization of a matrix with the same pattern re-uses the ordering
+    perm = solver._ordering[-1]
+    solver(2 * K, b)
+    assert solver._ordering[-1] is perm
+
+    # a perturbed saddle point problem (with new diagonal entries)
+    A, b = saddle_point()
+    solver = RecordingSolver(permc_spec="ND")
+    y = solver(A, b)
+    assert solver.thresholds == [0.0]
+    assert np.allclose(y, spsolve(A.tocsc(), b))
+    assert np.all(solver.factors[0].lu.perm_r == solver.factors[0].lu.perm_c)
+
+    # the fallback with pivoting
+    solver = RecordingSolver(permc_spec="ND", diag_perturbation=1e3)
+    z = solver(A, b)
+    assert solver.thresholds == [0.0, 0.1]
+    assert np.allclose(z, y)
+
+
 if __name__ == "__main__":
     test_solve()
     test_superlu()
@@ -543,3 +633,5 @@ if __name__ == "__main__":
     test_superlu_perturbation()
     test_superlu_perturbation_unchanged()
     test_superlu_perturbation_fallback()
+    test_nested_dissection()
+    test_superlu_nested_dissection()

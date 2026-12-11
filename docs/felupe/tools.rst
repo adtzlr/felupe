@@ -18,6 +18,7 @@ Tools
 .. autosummary::
 
    solve.SuperLUSolver
+   solve.nested_dissection
 
 **Event Dispatcher**
 
@@ -64,6 +65,8 @@ Tools
 
 .. autoclass:: felupe.solve.SuperLUSolver
    :members: factorize, __call__
+
+.. autofunction:: felupe.solve.nested_dissection
 
 .. autoclass:: felupe.tools.EventDispatcher
    :members:

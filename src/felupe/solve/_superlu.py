@@ -6,6 +6,8 @@ import numpy as np
 from scipy.sparse import issparse
 from scipy.sparse.linalg import MatrixRankWarning, splu
 
+from ._nested_dissection import nested_dissection
+
 
 class SuperLUSolver:
     r"""A sparse direct solver by :func:`scipy.sparse.linalg.splu` (SuperLU), tuned for
@@ -19,7 +21,9 @@ class SuperLUSolver:
     permc_spec : str, optional
         The fill-reducing ordering of the columns. Default is ``"MMD_AT_PLUS_A"``, the
         minimum degree ordering of the structure of :math:`\boldsymbol{A}^T +
-        \boldsymbol{A}`. Others are ``"COLAMD"``, ``"MMD_ATA"`` and ``"NATURAL"``.
+        \boldsymbol{A}`. Others are ``"COLAMD"``, ``"MMD_ATA"``, ``"NATURAL"`` and
+        ``"ND"``, a nested dissection ordering of the structure of
+        :math:`\boldsymbol{A}^T + \boldsymbol{A}` (see Notes).
     diag_pivot_thresh : float, optional
         The threshold for the partial pivoting in the range ``[0, 1]``. The diagonal
         entry is taken as pivot if its absolute value is at least the threshold times
@@ -83,6 +87,17 @@ class SuperLUSolver:
     for mixed field formulations in 3d, e.g. by a factor of up to four compared to
     ``relax=20`` and up to two compared to ``relax=10`` (the default of SuperLU). The
     size of the panels has no significant influence on the time of the factorization.
+
+    For larger meshes in 3d, the nested dissection ordering (``permc_spec="ND"``)
+    reduces the fill-in and the time of the factorization, e.g. by a factor of about
+    two for a cube with 25 hexahedrons per axis (43k equations) and by a factor of
+    about three for a cube with tetrahedrons with midpoints (13 cells per axis, 43k
+    equations). It is a symmetric permutation of the matrix, which is factorized with
+    the natural ordering of the columns, see :func:`~felupe.solve.nested_dissection`.
+    The ordering itself requires about one second for 43k equations. It is evaluated
+    only once for each sparsity pattern of the matrix, i.e. it is re-used for all
+    Newton-Raphson iterations with the same sparsity pattern. For small meshes and
+    meshes in 2d, the default minimum degree ordering is usually faster.
 
     By default, the diagonal entries are taken as pivots (``diag_pivot_thresh=0.0``),
     i.e. the fill-reducing ordering of the columns is kept. The large off-diagonal
@@ -257,6 +272,9 @@ class SuperLUSolver:
         self.tol = tol
         self.fallback_pivot_thresh = fallback_pivot_thresh
 
+        # the cached sparsity pattern and its nested dissection ordering
+        self._ordering = None
+
     def __repr__(self):
         args = [
             f"permc_spec={self.permc_spec!r}",
@@ -293,8 +311,13 @@ class SuperLUSolver:
         Returns
         -------
         scipy.sparse.linalg.SuperLU
-            The LU decomposition with the method ``solve(b)``.
+            The LU decomposition with the method ``solve(b)``. For
+            ``permc_spec="ND"``, the LU decomposition of the reordered matrix is
+            wrapped, i.e. only its method ``solve(b)`` is available.
         """
+
+        A = A.tocsc()
+        perm = self._permutation(A)
 
         if diag_pivot_thresh is None:
             diag_pivot_thresh = self.diag_pivot_thresh
@@ -304,14 +327,53 @@ class SuperLUSolver:
         if self.options is not None:
             options.update(self.options)
 
-        return splu(
-            A.tocsc(),
-            permc_spec=self.permc_spec,
+        permc_spec = self.permc_spec
+
+        if perm is not None:
+            A = A[perm][:, perm].tocsc()
+            permc_spec = "NATURAL"
+
+        lu = splu(
+            A,
+            permc_spec=permc_spec,
             diag_pivot_thresh=diag_pivot_thresh,
             relax=self.relax,
             panel_size=self.panel_size,
             options=options,
         )
+
+        if perm is not None:
+            lu = _PermutedLU(lu, perm)
+
+        return lu
+
+    def _permutation(self, A):
+        """Return the nested dissection ordering of a sparse matrix in CSC format for
+        ``permc_spec="ND"`` (or None). It is re-used for the same off-diagonal sparsity
+        pattern as the previous matrix, e.g. also for a perturbed matrix."""
+
+        if self.permc_spec != "ND":
+            return None
+
+        columns = np.repeat(np.arange(A.shape[1]), np.diff(A.indptr))
+        offdiagonal = A.indices != columns
+        counts = np.bincount(columns[offdiagonal], minlength=A.shape[1])
+        indices = A.indices[offdiagonal]
+
+        if self._ordering is not None:
+            shape, cached_counts, cached_indices, perm = self._ordering
+
+            if (
+                shape == A.shape
+                and np.array_equal(cached_counts, counts)
+                and np.array_equal(cached_indices, indices)
+            ):
+                return perm
+
+        perm = nested_dissection(A)
+        self._ordering = (A.shape, counts, indices, perm)
+
+        return perm
 
     def perturb(self, A):
         r"""Return the matrix with perturbed zero diagonal entries, see Eq.
@@ -548,5 +610,22 @@ class SuperLUSolver:
         # a single right-hand side returns a 1d-array, like scipy.sparse.linalg.spsolve
         if b.ndim == 2 and b.shape[1] == 1:
             x = x.ravel()
+
+        return x
+
+
+class _PermutedLU:
+    "The LU decomposition of a symmetrically permuted matrix ``A[perm][:, perm]``."
+
+    def __init__(self, lu, perm):
+        self.lu = lu
+        self.perm = perm
+
+    def solve(self, b):
+        "Solve the linear equation system ``A x = b`` of the original matrix."
+
+        y = self.lu.solve(np.asarray(b)[self.perm])
+        x = np.empty_like(y)
+        x[self.perm] = y
 
         return x

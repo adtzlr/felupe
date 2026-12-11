@@ -32,6 +32,9 @@ Solvers from SciPy Sparse:
       # the default solver, based on scipy.sparse.linalg.splu
       solver = fem.solve.SuperLUSolver()
 
+      # with a nested dissection ordering, faster for larger meshes in 3d
+      solver = fem.solve.SuperLUSolver(permc_spec="ND")
+
 .. tab:: SciPy Sparse (direct, without tuned options)
 
    ..  code-block:: python

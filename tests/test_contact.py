@@ -562,11 +562,48 @@ def test_contact_multipliers_mixed():
 
     assert np.isclose(mixed.normal, reference)
 
+    condensed_blocks = fem.mechanics._contact._base._condensed_blocks
+
+    # the columns are solved in chunks
+    stiffness = solid.results.stiffness
+    blocks = condensed_blocks(stiffness, solid.field, dof)
+    assert np.allclose(condensed_blocks(stiffness, solid.field, dof, size=1), blocks)
+
     # a solid body with a single field is not changed
-    blocks = fem.mechanics._contact._base._condensed_blocks(
-        K, fem.FieldContainer([solid.field[0]]), dof
-    )
+    blocks = condensed_blocks(K, fem.FieldContainer([solid.field[0]]), dof)
     assert np.allclose(blocks, 0.0)
+
+
+def test_contact_condensed_blocks():
+    """The other fields are not condensed without stiffness or for a singular
+    stiffness matrix of the other fields."""
+
+    from types import SimpleNamespace
+
+    from scipy.sparse import csr_matrix
+
+    condensed_blocks = fem.mechanics._contact._base._condensed_blocks
+    field = SimpleNamespace(fieldsizes=[3, 2])
+    dof = np.array([[0, 1, 2]])
+
+    stiffness = np.eye(5)
+    stiffness[:3, 3:] = 1.0
+    stiffness[3:, :3] = 1.0
+
+    # an invertible stiffness matrix of the other fields
+    blocks = condensed_blocks(csr_matrix(stiffness), field, dof)
+    assert np.allclose(blocks, 2.0)
+
+    # explicitly stored zeros are no stiffness: not coupled
+    zeros = csr_matrix(stiffness)
+    zeros[3, 3] = zeros[4, 4] = 0.0
+    assert zeros.nnz > zeros.count_nonzero()
+    assert np.allclose(condensed_blocks(zeros, field, dof), 0.0)
+
+    # a singular stiffness matrix of the other fields: not condensed
+    singular = stiffness.copy()
+    singular[3:, 3:] = 1.0
+    assert np.allclose(condensed_blocks(csr_matrix(singular), field, dof), 0.0)
 
 
 @pytest.mark.parametrize("multiplier_update", ["once", "increment"])
@@ -964,6 +1001,7 @@ if __name__ == "__main__":
     test_contact_multipliers()
     test_contact_multipliers_merged_field()
     test_contact_multipliers_mixed()
+    test_contact_condensed_blocks()
     test_contact_multipliers_state(multiplier_update="once")
     test_contact_multipliers_state(multiplier_update="increment")
     test_contact_cylinder_curvature()

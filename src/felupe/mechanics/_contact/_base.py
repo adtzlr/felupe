@@ -113,9 +113,11 @@ def _condensed_blocks(stiffness, field, dof, size=2**22):
     stiffness = stiffness.tocsr()
     nu = fieldsizes[0]
 
-    # the other fields without stiffness (e.g. points without cells) are not coupled
-    Kdd = stiffness[nu:, nu:]
-    other = np.flatnonzero(np.diff(abs(Kdd).tocsr().indptr) > 0) + nu
+    # the rows of the other fields without stiffness (e.g. points without cells or
+    # explicitly stored zeros) are skipped
+    Kdd = abs(stiffness[nu:, nu:]).tocsr()
+    Kdd.eliminate_zeros()
+    other = np.flatnonzero(np.diff(Kdd.indptr) > 0) + nu
     if len(other) == 0:
         return blocks
 

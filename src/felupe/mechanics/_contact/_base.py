@@ -76,6 +76,79 @@ def _assemble_matrix(dof, dof_center, blocks, size, dtype):
     return coo_matrix((data, (rows, cols)), shape=(size, size), dtype=dtype).tocsr()
 
 
+def _condensed_blocks(stiffness, field, dof, size=2**22):
+    r"""Return the diagonal blocks (m, dim, dim) of the stiffness matrix of an item at
+    the given degrees of freedom (m, dim) of its first field, which are subtracted by
+    the static condensation of its other fields (e.g. the dual fields of mixed fields).
+
+    Notes
+    -----
+    The stiffness matrix of an item with mixed fields is partitioned into the first
+    field :math:`u` (the displacements) and the other fields :math:`d`. The static
+    condensation of the other fields gives the stiffness of the displacements
+
+    ..  math::
+
+        \boldsymbol{K}_{uu} - \boldsymbol{K}_{ud} \boldsymbol{K}_{dd}^{-1}
+        \boldsymbol{K}_{du}
+
+    and this function returns the diagonal blocks of the second term. E.g. for
+    :class:`~felupe.NearlyIncompressible`, the stiffness of the volumetric part of the
+    strain energy density function is only included in the coupling with the dual
+    fields, not in :math:`\boldsymbol{K}_{uu}`. The diagonal blocks are zero for an
+    item with a single field, and they are not evaluated if :math:`\boldsymbol{K}_{dd}`
+    is singular. The columns are solved in chunks of at most ``size`` values.
+    """
+
+    m, dim = dof.shape
+    blocks = np.zeros((m, dim, dim))
+
+    fieldsizes = getattr(field, "fieldsizes", None)
+
+    if fieldsizes is None or len(fieldsizes) < 2 or m == 0:
+        return blocks
+
+    from scipy.sparse.linalg import splu
+
+    stiffness = stiffness.tocsr()
+    nu = fieldsizes[0]
+
+    # the other fields without stiffness (e.g. points without cells) are not coupled
+    Kdd = stiffness[nu:, nu:]
+    other = np.flatnonzero(np.diff(abs(Kdd).tocsr().indptr) > 0) + nu
+    if len(other) == 0:
+        return blocks
+
+    Kdd = stiffness[other][:, other].tocsc()
+    Kdu = stiffness[other][:, dof.ravel()].tocsc()
+    Kud = stiffness[dof.ravel()][:, other].tocsr()
+
+    try:
+        lu = splu(Kdd)
+    except RuntimeError:
+        # a singular stiffness matrix of the other fields, e.g. without a volumetric
+        # part (fully incompressible): no condensation
+        return blocks
+
+    # the diagonal blocks of Kud Kdd^-1 Kdu: one column per degree of freedom
+    condensed = blocks.reshape(m, dim * dim)
+    points = max(1, size // (len(other) * dim))
+
+    for a in range(0, m, points):
+        b = min(a + points, m)
+        columns = slice(a * dim, b * dim)
+        X = lu.solve(np.asarray(Kdu[:, columns].toarray(), dtype=float))
+        rows = Kud[columns]
+
+        for i in range(dim):
+            for j in range(dim):
+                # the products of the rows (i) and the columns (j) of the same points
+                products = rows[i::dim].multiply(X[:, j::dim].T)
+                condensed[a:b, i * dim + j] = np.asarray(products.sum(axis=1)).ravel()
+
+    return blocks
+
+
 class ContactRigidBase(ABC):
     r"""A base class for a node-to-surface contact, where the surface is given by a
     rigid body which is connected to a center-point.
@@ -399,8 +472,10 @@ class ContactRigidBase(ABC):
                     # assemble the item with its own field
                     _ = item.assemble.matrix()
 
-                values = item.results.stiffness[rows, cols]
+                stiffness = item.results.stiffness
+                values = stiffness[rows, cols]
                 blocks += np.asarray(values).reshape(shape)
+                blocks -= _condensed_blocks(stiffness, item.field, dof)
 
             # normal and tangential parts of the diagonal blocks
             normal = self._kinematics(self._gap_vectors())[1]

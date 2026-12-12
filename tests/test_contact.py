@@ -548,21 +548,30 @@ def test_contact_multipliers_mixed():
     uncondensed = np.mean([Kuu[d[2], d[2]] for d in dof])
     assert mixed.normal > 100 * uncondensed
 
-    # continuous dual fields (MINI): the dense static condensation
-    mesh = fem.Cube(n=3).triangulate()
-    bubble = fem.mesh.add_midpoints_volumes(mesh, cell_type_new="tetra5")
-    region = fem.RegionTetraMINI(bubble)
-    solid, contact, mixed = multipliers(bubble, region, mixed=True)
-
-    K = solid.results.stiffness.toarray()
-    nu = solid.field.fieldsizes[0]
-    S = K[:nu, :nu] - K[:nu, nu:] @ np.linalg.solve(K[nu:, nu:], K[nu:, :nu])
-    dof = contact.field[0].indices.dof[contact.points]
-    reference = np.mean([S[d[2], d[2]] for d in dof])
-
-    assert np.isclose(mixed.normal, reference)
-
     condensed_blocks = fem.mechanics._contact._base._condensed_blocks
+
+    # continuous dual fields (MINI and quadratic tetrahedrons): the dense static
+    # condensation
+    mesh = fem.Cube(n=3).triangulate()
+    quadratic = fem.RegionQuadraticTetra(mesh.convert(order=2))
+    bubble = fem.mesh.add_midpoints_volumes(mesh, cell_type_new="tetra5")
+    mini = fem.RegionTetraMINI(bubble)
+
+    for region in [quadratic, mini]:
+        solid, contact, mixed = multipliers(region.mesh, region, mixed=True)
+
+        K = solid.results.stiffness.toarray()
+        nu = solid.field.fieldsizes[0]
+        S = K[:nu, :nu] - K[:nu, nu:] @ np.linalg.solve(K[nu:, nu:], K[nu:, :nu])
+        dof = contact.field[0].indices.dof[contact.points]
+        reference = np.mean([S[d[2], d[2]] for d in dof])
+
+        assert np.isclose(mixed.normal, reference)
+
+        # all diagonal blocks
+        blocks = np.array([K[np.ix_(d, d)] for d in dof])
+        blocks -= condensed_blocks(solid.results.stiffness, solid.field, dof)
+        assert np.allclose(blocks, [S[np.ix_(d, d)] for d in dof])
 
     # the columns are solved in chunks
     stiffness = solid.results.stiffness

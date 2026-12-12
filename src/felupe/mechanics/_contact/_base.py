@@ -97,7 +97,16 @@ def _condensed_blocks(stiffness, field, dof, size=2**22):
     strain energy density function is only included in the coupling with the dual
     fields, not in :math:`\boldsymbol{K}_{uu}`. The diagonal blocks are zero for an
     item with a single field, and they are not evaluated if :math:`\boldsymbol{K}_{dd}`
-    is singular. The columns are solved in chunks of at most ``size`` values.
+    is singular.
+
+    Only the degrees of freedom :math:`c` of the other fields which are coupled with
+    the given degrees of freedom are required, i.e. the block
+    :math:`(\boldsymbol{K}_{dd}^{-1})_{cc}` of the inverse, e.g. of the cells on the
+    contact surface of continuous dual fields. It is evaluated column by column by a
+    sparse LU decomposition of :math:`\boldsymbol{K}_{dd}` in a nested dissection
+    ordering (:func:`~felupe.solve.nested_dissection`), which reduces the fill-in of
+    continuous dual fields. The columns are solved in chunks of at most ``size``
+    values.
     """
 
     m, dim = dof.shape
@@ -110,6 +119,8 @@ def _condensed_blocks(stiffness, field, dof, size=2**22):
 
     from scipy.sparse.linalg import splu
 
+    from ...solve import nested_dissection
+
     stiffness = stiffness.tocsr()
     nu = fieldsizes[0]
 
@@ -121,32 +132,47 @@ def _condensed_blocks(stiffness, field, dof, size=2**22):
     if len(other) == 0:
         return blocks
 
+    # the other degrees of freedom in a nested dissection ordering
+    other = other[nested_dissection(stiffness[other][:, other])]
+
     Kdd = stiffness[other][:, other].tocsc()
-    Kdu = stiffness[other][:, dof.ravel()].tocsc()
-    Kud = stiffness[dof.ravel()][:, other].tocsr()
+    Kud = stiffness[dof.ravel()][:, other].tocsc()
+    Kdu = stiffness[other][:, dof.ravel()].tocsr()
+
+    # the other degrees of freedom which are coupled with the given ones
+    coupled = np.union1d(
+        np.flatnonzero(np.diff(Kud.indptr) > 0),
+        np.flatnonzero(np.diff(Kdu.indptr) > 0),
+    )
+    Kuc = Kud[:, coupled].tocsr()
+    Kcu = Kdu[coupled].tocsr()
 
     try:
-        lu = splu(Kdd)
+        lu = splu(Kdd, permc_spec="NATURAL")
     except RuntimeError:
         # a singular stiffness matrix of the other fields, e.g. without a volumetric
         # part (fully incompressible): no condensation
         return blocks
 
-    # the diagonal blocks of Kud Kdd^-1 Kdu: one column per degree of freedom
+    # the diagonal blocks of Kuc (Kdd^-1)_cc Kcu, by chunks of the columns of the
+    # inverse
     condensed = blocks.reshape(m, dim * dim)
-    points = max(1, size // (len(other) * dim))
+    chunk = max(1, size // max(len(other), m * dim))
 
-    for a in range(0, m, points):
-        b = min(a + points, m)
-        columns = slice(a * dim, b * dim)
-        X = lu.solve(np.asarray(Kdu[:, columns].toarray(), dtype=float))
-        rows = Kud[columns]
+    for a in range(0, len(coupled), chunk):
+        columns = coupled[a : a + chunk]
+        unit = np.zeros((len(other), len(columns)))
+        unit[columns, np.arange(len(columns))] = 1.0
+
+        # the products of the rows of Kuc with the columns of the inverse
+        products = Kuc @ lu.solve(unit)[coupled]
+        rows = Kcu[a : a + chunk]
 
         for i in range(dim):
             for j in range(dim):
                 # the products of the rows (i) and the columns (j) of the same points
-                products = rows[i::dim].multiply(X[:, j::dim].T)
-                condensed[a:b, i * dim + j] = np.asarray(products.sum(axis=1)).ravel()
+                values = rows[:, j::dim].multiply(products[i::dim].T)
+                condensed[:, i * dim + j] += np.asarray(values.sum(axis=0)).ravel()
 
     return blocks
 

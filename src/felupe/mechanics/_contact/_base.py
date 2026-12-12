@@ -76,6 +76,107 @@ def _assemble_matrix(dof, dof_center, blocks, size, dtype):
     return coo_matrix((data, (rows, cols)), shape=(size, size), dtype=dtype).tocsr()
 
 
+def _condensed_blocks(stiffness, field, dof, size=2**22):
+    r"""Return the diagonal blocks (m, dim, dim) of the stiffness matrix of an item at
+    the given degrees of freedom (m, dim) of its first field, which are subtracted by
+    the static condensation of its other fields (e.g. the dual fields of mixed fields).
+
+    Notes
+    -----
+    The stiffness matrix of an item with mixed fields is partitioned into the first
+    field :math:`u` (the displacements) and the other fields :math:`d`. The static
+    condensation of the other fields gives the stiffness of the displacements
+
+    ..  math::
+
+        \boldsymbol{K}_{uu} - \boldsymbol{K}_{ud} \boldsymbol{K}_{dd}^{-1}
+        \boldsymbol{K}_{du}
+
+    and this function returns the diagonal blocks of the second term. E.g. for
+    :class:`~felupe.NearlyIncompressible`, the stiffness of the volumetric part of the
+    strain energy density function is only included in the coupling with the dual
+    fields, not in :math:`\boldsymbol{K}_{uu}`. The diagonal blocks are zero for an
+    item with a single field, and they are not evaluated if :math:`\boldsymbol{K}_{dd}`
+    is singular.
+
+    Only the degrees of freedom :math:`c` of the other fields which are coupled with
+    the given degrees of freedom are required, i.e. the block
+    :math:`(\boldsymbol{K}_{dd}^{-1})_{cc}` of the inverse, e.g. of the cells on the
+    contact surface of continuous dual fields. It is evaluated column by column by a
+    sparse LU decomposition of :math:`\boldsymbol{K}_{dd}` in a nested dissection
+    ordering (:func:`~felupe.solve.nested_dissection`), which reduces the fill-in of
+    continuous dual fields. The columns are solved in chunks of at most ``size``
+    values.
+    """
+
+    m, dim = dof.shape
+    blocks = np.zeros((m, dim, dim))
+
+    fieldsizes = getattr(field, "fieldsizes", None)
+
+    if fieldsizes is None or len(fieldsizes) < 2 or m == 0:
+        return blocks
+
+    from scipy.sparse.linalg import splu
+
+    from ...solve import nested_dissection
+
+    stiffness = stiffness.tocsr()
+    nu = fieldsizes[0]
+
+    # the rows of the other fields without stiffness (e.g. points without cells or
+    # explicitly stored zeros) are skipped
+    Kdd = abs(stiffness[nu:, nu:]).tocsr()
+    Kdd.eliminate_zeros()
+    other = np.flatnonzero(np.diff(Kdd.indptr) > 0) + nu
+    if len(other) == 0:
+        return blocks
+
+    # the other degrees of freedom in a nested dissection ordering
+    other = other[nested_dissection(stiffness[other][:, other])]
+
+    Kdd = stiffness[other][:, other].tocsc()
+    Kud = stiffness[dof.ravel()][:, other].tocsc()
+    Kdu = stiffness[other][:, dof.ravel()].tocsr()
+
+    # the other degrees of freedom which are coupled with the given ones
+    coupled = np.union1d(
+        np.flatnonzero(np.diff(Kud.indptr) > 0),
+        np.flatnonzero(np.diff(Kdu.indptr) > 0),
+    )
+    Kuc = Kud[:, coupled].tocsr()
+    Kcu = Kdu[coupled].tocsr()
+
+    try:
+        lu = splu(Kdd, permc_spec="NATURAL")
+    except RuntimeError:
+        # a singular stiffness matrix of the other fields, e.g. without a volumetric
+        # part (fully incompressible): no condensation
+        return blocks
+
+    # the diagonal blocks of Kuc (Kdd^-1)_cc Kcu, by chunks of the columns of the
+    # inverse
+    condensed = blocks.reshape(m, dim * dim)
+    chunk = max(1, size // max(len(other), m * dim))
+
+    for a in range(0, len(coupled), chunk):
+        columns = coupled[a : a + chunk]
+        unit = np.zeros((len(other), len(columns)))
+        unit[columns, np.arange(len(columns))] = 1.0
+
+        # the products of the rows of Kuc with the columns of the inverse
+        products = Kuc @ lu.solve(unit)[coupled]
+        rows = Kcu[a : a + chunk]
+
+        for i in range(dim):
+            for j in range(dim):
+                # the products of the rows (i) and the columns (j) of the same points
+                values = rows[:, j::dim].multiply(products[i::dim].T)
+                condensed[:, i * dim + j] += np.asarray(values.sum(axis=0)).ravel()
+
+    return blocks
+
+
 class ContactRigidBase(ABC):
     r"""A base class for a node-to-surface contact, where the surface is given by a
     rigid body which is connected to a center-point.
@@ -399,8 +500,10 @@ class ContactRigidBase(ABC):
                     # assemble the item with its own field
                     _ = item.assemble.matrix()
 
-                values = item.results.stiffness[rows, cols]
+                stiffness = item.results.stiffness
+                values = stiffness[rows, cols]
                 blocks += np.asarray(values).reshape(shape)
+                blocks -= _condensed_blocks(stiffness, item.field, dof)
 
             # normal and tangential parts of the diagonal blocks
             normal = self._kinematics(self._gap_vectors())[1]

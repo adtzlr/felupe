@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Condense the other fields of the `items` of `ContactRigidPlane` and `ContactRigidCylinder` for the stiffness-based multipliers, e.g. the dual fields of `FieldsMixed` (the pressure and the volume ratio) of a `SolidBody` with `NearlyIncompressible` or `ThreeFieldVariation` (#1336). The diagonal blocks of the statically condensed stiffness matrix `K_uu - K_ud K_dd^-1 K_du` are taken instead of `K_uu`. Before, the volumetric part of a nearly incompressible solid body on mixed fields was missing, because it is only included in the coupling with the dual fields, i.e. the multipliers were too small (by the ratio of the shear and the bulk modulus) and the penetration was too large. Now the multipliers of mixed fields are equal to those of `SolidBodyNearlyIncompressible` with constant dual fields per cell. Only the block of `K_dd^-1` of the degrees of freedom of the other fields which are coupled with the points is evaluated, by a sparse LU decomposition of `K_dd` in a nested dissection ordering, i.e. the condensation is also efficient for continuous dual fields, e.g. of `RegionTetraMINI` or `RegionQuadraticTetra`. If `K_dd` is singular, the other fields are not condensed.
+
 ## [12.4.0] - 2026-12-11
 
 ### Added

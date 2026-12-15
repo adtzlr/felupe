@@ -193,6 +193,37 @@ def test_tri6():
     assert np.all(dhdr[0] == -3)
 
 
+def test_gradients():
+    "The gradients are the central differences of the (polynomial) shape functions."
+
+    elements = [
+        fem.Line(),
+        fem.Quad(),
+        fem.QuadraticQuad(),
+        fem.BiQuadraticQuad(),
+        fem.Hexahedron(),
+        fem.QuadraticHexahedron(),
+        fem.TriQuadraticHexahedron(),
+        fem.Triangle(),
+        fem.TriangleMINI(),
+        fem.QuadraticTriangle(),
+        fem.Tetra(),
+        fem.TetraMINI(),
+        fem.QuadraticTetra(),
+        fem.ArbitraryOrderLagrangeElement(order=3, dim=2),
+    ]
+
+    for element in elements:
+        dim = element.points.shape[1]
+        x = np.array([0.1, 0.2, 0.3])[:dim]
+        dx = 1e-4 * np.eye(dim)
+
+        h = element.function
+        dhdr = np.stack([(h(x + d) - h(x - d)) / 2e-4 for d in dx], axis=1)
+
+        assert np.allclose(element.gradient(x), dhdr)
+
+
 def test_tri_mini():
     trim = fem.element.TriangleMINI()
 
@@ -286,6 +317,8 @@ if __name__ == "__main__":
 
     test_tri3()
     test_tri6()
+
+    test_gradients()
 
     test_tri_mini()
     test_tet_mini()

@@ -498,6 +498,123 @@ def test_contact_multipliers_merged_field():
     assert solid.field is field_body
 
 
+def test_contact_multipliers_mixed():
+    """The dual fields of items with mixed fields are condensed for the multipliers,
+    i.e. the volumetric part of a nearly incompressible solid body is included."""
+
+    def multipliers(mesh, region, mixed, merge=False):
+        if mixed:
+            field_body = fem.FieldsMixed(region, n=3)
+        else:
+            field_body = fem.FieldContainer([fem.Field(region, dim=3)])
+
+        # the center-point of the plane, as a vertex of its own field
+        vertex = fem.Mesh(np.array([[0.5, 0.5, 1.0]]), np.array([[0]]), "vertex")
+        field_point = fem.FieldContainer([fem.Field(fem.RegionVertex(vertex), dim=3)])
+        field = fem.field.merge([field_body, field_point])
+
+        if mixed:
+            umat = fem.NearlyIncompressible(fem.NeoHooke(mu=1.0), bulk=5000.0)
+            solid = fem.SolidBody(umat, field_body)
+        else:
+            solid = fem.SolidBodyNearlyIncompressible(
+                fem.NeoHooke(mu=1.0), field_body, bulk=5000.0
+            )
+
+        points = field.region.mesh.points
+        center = field_point[0].region.mesh.cells[0, 0]
+        top = np.flatnonzero(np.isclose(points[:, 2], 1.0))
+        top = top[top != center]
+
+        contact = fem.ContactRigidPlane(
+            field, points=top, centerpoint=center, normal=[0, 0, -1], items=[solid]
+        )
+        return solid, contact, contact.contact_multipliers()
+
+    # constant dual fields per cell: equal to the condensed solid body
+    mesh = fem.Cube(n=4)
+    region = fem.RegionHexahedron(mesh)
+    condensed = multipliers(mesh, region, mixed=False)[2]
+    solid, contact, mixed = multipliers(mesh, region, mixed=True)
+
+    assert np.isclose(mixed.normal, condensed.normal)
+    assert np.isclose(mixed.tangential, condensed.tangential)
+
+    # the volumetric part is much stiffer than the isochoric part
+    K = solid.results.stiffness
+    nu = solid.field.fieldsizes[0]
+    dof = contact.field[0].indices.dof[contact.points]
+    Kuu = K[:nu, :nu]
+    uncondensed = np.mean([Kuu[d[2], d[2]] for d in dof])
+    assert mixed.normal > 100 * uncondensed
+
+    condensed_blocks = fem.mechanics._contact._base._condensed_blocks
+
+    # continuous dual fields (MINI and quadratic tetrahedrons): the dense static
+    # condensation
+    mesh = fem.Cube(n=3).triangulate()
+    quadratic = fem.RegionQuadraticTetra(mesh.convert(order=2))
+    bubble = fem.mesh.add_midpoints_volumes(mesh, cell_type_new="tetra5")
+    mini = fem.RegionTetraMINI(bubble)
+
+    for region in [quadratic, mini]:
+        solid, contact, mixed = multipliers(region.mesh, region, mixed=True)
+
+        K = solid.results.stiffness.toarray()
+        nu = solid.field.fieldsizes[0]
+        S = K[:nu, :nu] - K[:nu, nu:] @ np.linalg.solve(K[nu:, nu:], K[nu:, :nu])
+        dof = contact.field[0].indices.dof[contact.points]
+        reference = np.mean([S[d[2], d[2]] for d in dof])
+
+        assert np.isclose(mixed.normal, reference)
+
+        # all diagonal blocks
+        blocks = np.array([K[np.ix_(d, d)] for d in dof])
+        blocks -= condensed_blocks(solid.results.stiffness, solid.field, dof)
+        assert np.allclose(blocks, [S[np.ix_(d, d)] for d in dof])
+
+    # the columns are solved in chunks
+    stiffness = solid.results.stiffness
+    blocks = condensed_blocks(stiffness, solid.field, dof)
+    assert np.allclose(condensed_blocks(stiffness, solid.field, dof, size=1), blocks)
+
+    # a solid body with a single field is not changed
+    blocks = condensed_blocks(K, fem.FieldContainer([solid.field[0]]), dof)
+    assert np.allclose(blocks, 0.0)
+
+
+def test_contact_condensed_blocks():
+    """The other fields are not condensed without stiffness or for a singular
+    stiffness matrix of the other fields."""
+
+    from types import SimpleNamespace
+
+    from scipy.sparse import csr_matrix
+
+    condensed_blocks = fem.mechanics._contact._base._condensed_blocks
+    field = SimpleNamespace(fieldsizes=[3, 2])
+    dof = np.array([[0, 1, 2]])
+
+    stiffness = np.eye(5)
+    stiffness[:3, 3:] = 1.0
+    stiffness[3:, :3] = 1.0
+
+    # an invertible stiffness matrix of the other fields
+    blocks = condensed_blocks(csr_matrix(stiffness), field, dof)
+    assert np.allclose(blocks, 2.0)
+
+    # explicitly stored zeros are no stiffness: not coupled
+    zeros = csr_matrix(stiffness)
+    zeros[3, 3] = zeros[4, 4] = 0.0
+    assert zeros.nnz > zeros.count_nonzero()
+    assert np.allclose(condensed_blocks(zeros, field, dof), 0.0)
+
+    # a singular stiffness matrix of the other fields: not condensed
+    singular = stiffness.copy()
+    singular[3:, 3:] = 1.0
+    assert np.allclose(condensed_blocks(csr_matrix(singular), field, dof), 0.0)
+
+
 @pytest.mark.parametrize("multiplier_update", ["once", "increment"])
 def test_contact_multipliers_state(multiplier_update):
     """The multipliers are stored in the state of the contact, i.e. the next increment
@@ -892,6 +1009,8 @@ if __name__ == "__main__":
     test_contact_statevars()
     test_contact_multipliers()
     test_contact_multipliers_merged_field()
+    test_contact_multipliers_mixed()
+    test_contact_condensed_blocks()
     test_contact_multipliers_state(multiplier_update="once")
     test_contact_multipliers_state(multiplier_update="increment")
     test_contact_cylinder_curvature()

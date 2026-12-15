@@ -129,6 +129,7 @@ from .quadrature import (
     GaussLobattoBoundary,
 )
 from .quadrature import Tetrahedron as TetrahedronQuadrature
+from .quadrature import TetrahedronBoundary as TetrahedronBoundaryQuadrature
 from .quadrature import Triangle as TriangleQuadrature
 from .region import (
     Region,
@@ -149,6 +150,7 @@ from .region import (
     RegionQuadraticTetra,
     RegionQuadraticTriangle,
     RegionTetra,
+    RegionTetraBoundary,
     RegionTetraMINI,
     RegionTriangle,
     RegionTriangleMINI,
@@ -284,6 +286,7 @@ __all__ = [
     "GaussLobatto",
     "GaussLobattoBoundary",
     "TetrahedronQuadrature",
+    "TetrahedronBoundaryQuadrature",
     "TriangleQuadrature",
     "BazantOh",
     "Region",
@@ -304,6 +307,7 @@ __all__ = [
     "RegionQuadraticTetra",
     "RegionQuadraticTriangle",
     "RegionTetra",
+    "RegionTetraBoundary",
     "RegionTetraMINI",
     "RegionTriangle",
     "RegionTriangleMINI",

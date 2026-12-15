@@ -121,6 +121,19 @@ def test_region():
     assert np.isclose(r.dV.sum(), 1)
     assert np.allclose(r.normals, [[[1]], [[0]]])
 
+    mesh = fem.Rectangle(n=3).triangulate().add_midpoints_edges()
+    r = fem.RegionQuadraticTriangleBoundary(mesh)
+    r = fem.RegionQuadraticTriangleBoundary(mesh, only_surface=False)
+    r = fem.RegionQuadraticTriangleBoundary(mesh, ensure_3d=True)
+    r = fem.RegionQuadraticTriangleBoundary(mesh, mask=mesh.x == 1)
+
+    m = r.mesh_faces()
+
+    assert np.allclose(m.points, mesh.points)
+    assert m.cell_type == "line3"
+    assert np.isclose(r.dV.sum(), 1)
+    assert np.allclose(r.normals, [[[1]], [[0]]])
+
     triangle = fem.Triangle()
     points = triangle.points
     cells = np.arange(3).reshape(1, -1)
@@ -379,6 +392,10 @@ def test_region_boundary_reload():
         ),
         (fem.Rectangle(n=4), fem.RegionQuadBoundary),
         (fem.Rectangle(n=4).triangulate(), fem.RegionTriangleBoundary),
+        (
+            fem.Rectangle(n=4).triangulate().add_midpoints_edges(),
+            fem.RegionQuadraticTriangleBoundary,
+        ),
     ]:
         mask = mesh.points[:, 0] == 1
         region = region_class(mesh, mask=mask)
@@ -468,6 +485,7 @@ def test_region_templates_class_attributes():
         fem.RegionTriangleMINI: triangle.add_midpoints_faces(),
         fem.RegionTetraMINI: tetra.add_midpoints_volumes(),
         fem.RegionQuadraticTriangle: triangle.add_midpoints_edges(),
+        fem.RegionQuadraticTriangleBoundary: triangle.add_midpoints_edges(),
         fem.RegionQuadraticTetra: tetra.add_midpoints_edges(),
         fem.RegionQuadraticTetraBoundary: tetra.add_midpoints_edges(),
         fem.RegionVertex: fem.mesh.Point(),

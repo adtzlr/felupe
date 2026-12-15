@@ -3,6 +3,13 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Added
+- Add `RegionTetraBoundary`, a boundary region of tetrahedrons, analog to `RegionHexahedronBoundary` (#1339). The boundary cells are the four rotated tetrahedrons of a tetrahedron with the face as first face and the opposite point as last point, `RegionBoundary.mesh_faces()` returns a triangle-mesh.
+- Add the boundary quadrature `quadrature.TetrahedronBoundary(order)`, also available as `TetrahedronBoundaryQuadrature(order)`, with the points of a `TriangleQuadrature` of order 1, 2, 3 or 5 projected onto the first face of a tetrahedron (#1339).
+
+### Fixed
+- Multiply the norms of the unweighted area vectors by the weights of the quadrature for the differential volumes `dV` of a boundary region (#1339). Before, the norms of the weighted area vectors were used, i.e. for a negative weight, e.g. of `TetrahedronBoundaryQuadrature(order=3)`, the integral was wrong and the normal vector pointed inwards. The results of quadratures with positive weights are not changed.
+
 ## [12.4.0] - 2026-12-11
 
 ### Added

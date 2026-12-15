@@ -226,6 +226,16 @@ def boundary_cells_hexahedron27(mesh):
     return cells, cells_faces
 
 
+def boundary_cells_tetra(mesh):
+    "Convert the cells array of a tetra mesh into a boundary cells array."
+
+    # "boundary" tetrahedrons (4 rotated tetrahedrons with the 1st face as n-th face of
+    # one original tetrahedron, the opposite point is the n-th point)
+    cells = mesh.cells[:, [[1, 3, 2, 0], [0, 2, 3, 1], [0, 3, 1, 2], [0, 1, 2, 3]]]
+
+    return cells, cells[..., :3]
+
+
 class RegionBoundary(Region):
     r"""A numeric boundary-region as a combination of a mesh, an element and a numeric
     integration scheme (quadrature rule).
@@ -522,6 +532,8 @@ class RegionBoundary(Region):
             cells, cells_faces = boundary_cells_hexahedron20(mesh)
         elif mesh.cell_type == "hexahedron27":
             cells, cells_faces = boundary_cells_hexahedron27(mesh)
+        elif mesh.cell_type == "tetra":
+            cells, cells_faces = boundary_cells_tetra(mesh)
         else:
             raise NotImplementedError("Cell type not supported.")
 
@@ -651,16 +663,18 @@ class RegionBoundary(Region):
             self.mesh.cell_type == "hexahedron"
             or self.mesh.cell_type == "hexahedron20"
             or self.mesh.cell_type == "hexahedron27"
+            or self.mesh.cell_type == "tetra"
         ):
             dA_1 = cross(self.dXdr[:, 0], self.dXdr[:, 1])
 
             tangents.append(-self.dXdr[:, 0] / np.linalg.norm(self.dXdr[:, 0], axis=0))
             tangents.append(self.dXdr[:, 1] / np.linalg.norm(self.dXdr[:, 1], axis=0))
 
-        dA = -dA_1 * self.quadrature.weights.reshape(-1, 1)
+        weights = self.quadrature.weights.reshape(-1, 1)
+        dA = -dA_1 * weights
 
-        # norm and unit normal vector
-        dV = np.linalg.norm(dA, axis=0)
+        # norm and unit normal vector (the weights of a quadrature may be negative)
+        dV = np.linalg.norm(dA_1, axis=0) * weights
         normals = dA / dV
 
         if self.ensure_3d:
@@ -676,6 +690,7 @@ class RegionBoundary(Region):
         face_type = {
             "quad": "line",
             "hexahedron": "quad",
+            "tetra": "triangle",
             "quad8": "line3",
             "quad9": "line3",
         }[self.mesh.cell_type]

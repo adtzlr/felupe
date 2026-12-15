@@ -126,6 +126,18 @@ def test_tetra():
         fem.TetrahedronQuadrature(order=4)
 
 
+def test_tetra_boundary():
+    for order, npoints in zip([1, 2, 3, 5], [1, 3, 4, 7]):
+        q = fem.TetrahedronBoundaryQuadrature(order=order)
+        assert q.points.shape == (npoints, 3)
+        assert q.dim == 3
+        assert np.allclose(q.points[:, 2], 0)
+        assert np.isclose(q.weights.sum(), 1 / 2)
+
+    with pytest.raises(NotImplementedError):
+        fem.TetrahedronBoundaryQuadrature(order=4)
+
+
 def test_sphere():
     q = fem.BazantOh(n=21)
     assert q.points.shape == (21, 3)
@@ -139,4 +151,5 @@ if __name__ == "__main__":
     test_gausslobatto()
     test_triangle()
     test_tetra()
+    test_tetra_boundary()
     test_sphere()

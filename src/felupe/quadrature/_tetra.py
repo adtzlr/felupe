@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ._scheme import Scheme
+from ._triangle import Triangle
 
 
 class Tetrahedron(Scheme):
@@ -117,3 +118,41 @@ class Tetrahedron(Scheme):
             raise NotImplementedError("order must be either 1, 2, 3 or 5.")
 
         super().__init__(scheme.points, scheme.weights)
+
+
+class TetrahedronBoundary(Triangle):
+    r"""A quadrature scheme suitable for the faces of Tetrahedrons of order 1, 2, 3 or 5
+    on the interval :math:`[0, 1]`.
+
+    Parameters
+    ----------
+    order : int
+        The order of the quadrature scheme.
+
+    Notes
+    -----
+    The quadrature points of a :class:`~felupe.quadrature.Triangle` are projected onto
+    the first face of a tetrahedron, i.e. :math:`t=0`.
+
+    Examples
+    --------
+    .. pyvista-plot::
+       :force_static:
+
+       >>> import felupe as fem
+       >>>
+       >>> element = fem.Tetra()
+       >>> quadrature = fem.TetrahedronBoundaryQuadrature(order=2)
+       >>> quadrature.plot(
+       ...     plotter=element.plot(add_point_labels=False, show_points=False),
+       ...     weighted=True,
+       ... ).show()
+
+    """
+
+    def __init__(self, order: int):
+        super().__init__(order=order)
+
+        # quadrature points projected onto the first face of a tetrahedron
+        self.points = np.pad(self.points, ((0, 0), (0, 1)))
+        self.npoints, self.dim = self.points.shape

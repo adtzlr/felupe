@@ -4,7 +4,7 @@ from ._gauss_legendre import GaussLegendre, GaussLegendreBoundary
 from ._gauss_lobatto import GaussLobatto, GaussLobattoBoundary
 from ._scheme import Scheme
 from ._sphere import BazantOh
-from ._tetra import Tetrahedron
+from ._tetra import Tetrahedron, TetrahedronBoundary
 from ._triangle import Triangle
 
 __all__ = [
@@ -14,6 +14,7 @@ __all__ = [
     "GaussLobatto",
     "GaussLobattoBoundary",
     "Tetrahedron",
+    "TetrahedronBoundary",
     "Triangle",
     "BazantOh",
 ]

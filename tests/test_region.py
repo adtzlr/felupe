@@ -84,6 +84,18 @@ def test_region():
     assert r.h.flags["C_CONTIGUOUS"]
     assert r.dhdX.flags["C_CONTIGUOUS"]
 
+    mesh = fem.Cube(n=3).triangulate()
+    r = fem.RegionTetraBoundary(mesh)
+    r = fem.RegionTetraBoundary(mesh, only_surface=False)
+    r = fem.RegionTetraBoundary(mesh, mask=mesh.x == 1)
+
+    m = r.mesh_faces()
+
+    assert np.allclose(m.points, mesh.points)
+    assert m.cell_type == "triangle"
+    assert np.isclose(r.dV.sum(), 1)
+    assert np.allclose(r.normals, [[[1]], [[0]], [[0]]])
+
     triangle = fem.Triangle()
     points = triangle.points
     cells = np.arange(3).reshape(1, -1)
@@ -206,6 +218,17 @@ def test_region_negative_weights():
         region = fem.RegionTriangle(mesh, quadrature=quadrature)
         assert np.isclose(region.dV.sum(), 1)
 
+    # the normals of a boundary region don't change their sign by negative weights
+    mesh = fem.Cube(n=3).triangulate()
+    region = fem.RegionTetraBoundary(mesh, mask=mesh.x == 1)
+    quadrature = fem.TetrahedronBoundaryQuadrature(order=3)
+    assert np.any(quadrature.weights < 0)
+
+    other = fem.RegionTetraBoundary(mesh, quadrature=quadrature, mask=mesh.x == 1)
+    assert np.isclose(other.dV.sum(), 1)
+    assert np.allclose(other.normals, region.normals)
+    assert np.allclose(other.dA / other.dV, other.normals)
+
     # reversed cells are detected, and the hint of the error fixes them
     mesh = fem.Cube(n=3).triangulate()
     mesh.update(points=mesh.points * np.array([-1, 1, 1]))
@@ -314,6 +337,7 @@ def test_region_boundary_reload():
 
     for mesh, region_class in [
         (fem.Cube(n=3), fem.RegionHexahedronBoundary),
+        (fem.Cube(n=3).triangulate(), fem.RegionTetraBoundary),
         (fem.Rectangle(n=4), fem.RegionQuadBoundary),
     ]:
         mask = mesh.points[:, 0] == 1
@@ -343,23 +367,25 @@ def test_region_boundary_reload():
         assert np.allclose(region.dA / region.dV, region.normals)
 
     # a pressure of one on the face x=1 of a unit cube integrates to a force of -1
-    mesh = fem.Cube(n=3)
-    region = fem.RegionHexahedronBoundary(mesh, mask=mesh.points[:, 0] == 1)
-
     def force(region):
         field = fem.FieldContainer([fem.Field(region, dim=3)])
         vector = fem.SolidBodyPressure(field, pressure=1.0).assemble.vector().toarray()
         return vector.reshape(-1, 3).sum(axis=0)
 
-    reference = force(region)
+    for mesh, region_class in [
+        (fem.Cube(n=3), fem.RegionHexahedronBoundary),
+        (fem.Cube(n=3).triangulate(), fem.RegionTetraBoundary),
+    ]:
+        region = region_class(mesh, mask=mesh.points[:, 0] == 1)
+        reference = force(region)
 
-    assert np.allclose(reference, [-1.0, 0.0, 0.0])
-    assert np.allclose(force(region.copy()), reference)
-    assert np.allclose(force(region.astype(np.float32)), reference)
+        assert np.allclose(reference, [-1.0, 0.0, 0.0])
+        assert np.allclose(force(region.copy()), reference)
+        assert np.allclose(force(region.astype(np.float32)), reference)
 
-    region.reload()
+        region.reload()
 
-    assert np.allclose(force(region), reference)
+        assert np.allclose(force(region), reference)
 
 
 def test_region_templates_class_attributes():
@@ -393,6 +419,7 @@ def test_region_templates_class_attributes():
         .add_midpoints_volumes(),
         fem.RegionTriangle: triangle,
         fem.RegionTetra: tetra,
+        fem.RegionTetraBoundary: tetra,
         fem.RegionTriangleMINI: triangle.add_midpoints_faces(),
         fem.RegionTetraMINI: tetra.add_midpoints_volumes(),
         fem.RegionQuadraticTriangle: triangle.add_midpoints_edges(),

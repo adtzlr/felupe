@@ -134,6 +134,12 @@ class TetrahedronBoundary(Triangle):
     The quadrature points of a :class:`~felupe.quadrature.Triangle` are projected onto
     the first face of a tetrahedron, i.e. :math:`t=0`.
 
+    The scheme of order 3 has a negative weight, i.e. the differential areas ``dV`` of a
+    boundary region are negative at this quadrature point (the normal vectors point
+    outwards). This is valid for smooth integrands, like pressures, but not for
+    one-sided integrands, which are evaluated at the quadrature points, like the forces
+    and stiffnesses of a penalty-based contact.
+
     Examples
     --------
     .. pyvista-plot::

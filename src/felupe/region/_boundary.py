@@ -236,6 +236,24 @@ def boundary_cells_tetra(mesh):
     return cells, cells[..., :3]
 
 
+def boundary_cells_tetra10(mesh):
+    "Convert the cells array of a quadratic tetra mesh into a boundary cells array."
+
+    # "boundary" quadratic tetrahedrons (4 rotated tetrahedrons with the 1st face as
+    # n-th face of one original tetrahedron, the opposite point is the n-th point)
+    cells = mesh.cells[
+        :,
+        [
+            [1, 3, 2, 0, 8, 9, 5, 4, 7, 6],
+            [0, 2, 3, 1, 6, 9, 7, 4, 5, 8],
+            [0, 3, 1, 2, 7, 8, 4, 6, 9, 5],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        ],
+    ]
+
+    return cells, cells[..., [0, 1, 2, 4, 5, 6]]
+
+
 def boundary_cells_triangle(mesh):
     "Convert the cells array of a triangle mesh into a boundary cells array."
 
@@ -546,6 +564,8 @@ class RegionBoundary(Region):
             cells, cells_faces = boundary_cells_hexahedron27(mesh)
         elif mesh.cell_type == "tetra":
             cells, cells_faces = boundary_cells_tetra(mesh)
+        elif mesh.cell_type == "tetra10":
+            cells, cells_faces = boundary_cells_tetra10(mesh)
         else:
             raise NotImplementedError("Cell type not supported.")
 
@@ -677,6 +697,7 @@ class RegionBoundary(Region):
             or self.mesh.cell_type == "hexahedron20"
             or self.mesh.cell_type == "hexahedron27"
             or self.mesh.cell_type == "tetra"
+            or self.mesh.cell_type == "tetra10"
         ):
             dA_1 = cross(self.dXdr[:, 0], self.dXdr[:, 1])
 
@@ -704,6 +725,7 @@ class RegionBoundary(Region):
             "quad": "line",
             "hexahedron": "quad",
             "tetra": "triangle",
+            "tetra10": "triangle6",
             "triangle": "line",
             "quad8": "line3",
             "quad9": "line3",

@@ -264,6 +264,16 @@ def boundary_cells_triangle(mesh):
     return cells, cells[..., :2]
 
 
+def boundary_cells_triangle6(mesh):
+    "Convert the cells array of a quadratic triangle mesh into a boundary cells array."
+
+    # "boundary" quadratic triangles (3 rotated triangles with the 1st edge as n-th edge
+    # of one original triangle, the opposite point is the n-th point)
+    cells = mesh.cells[:, [[1, 2, 0, 4, 5, 3], [2, 0, 1, 5, 3, 4], [0, 1, 2, 3, 4, 5]]]
+
+    return cells, cells[..., [0, 1, 3]]
+
+
 class RegionBoundary(Region):
     r"""A numeric boundary-region as a combination of a mesh, an element and a numeric
     integration scheme (quadrature rule).
@@ -556,6 +566,8 @@ class RegionBoundary(Region):
             cells, cells_faces = boundary_cells_quad9(mesh)
         elif mesh.cell_type == "triangle":
             cells, cells_faces = boundary_cells_triangle(mesh)
+        elif mesh.cell_type == "triangle6":
+            cells, cells_faces = boundary_cells_triangle6(mesh)
         elif mesh.cell_type == "hexahedron":
             cells, cells_faces = boundary_cells_hexahedron(mesh)
         elif mesh.cell_type == "hexahedron20":
@@ -677,6 +689,7 @@ class RegionBoundary(Region):
             or self.mesh.cell_type == "quad8"
             or self.mesh.cell_type == "quad9"
             or self.mesh.cell_type == "triangle"
+            or self.mesh.cell_type == "triangle6"
         ):
             # the tangent of the edge is kept, only the normal vector is rotated
             dX_1 = self.dXdr[:, 0]
@@ -727,6 +740,7 @@ class RegionBoundary(Region):
             "tetra": "triangle",
             "tetra10": "triangle6",
             "triangle": "line",
+            "triangle6": "line3",
             "quad8": "line3",
             "quad9": "line3",
         }[self.mesh.cell_type]

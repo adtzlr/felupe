@@ -134,6 +134,7 @@ def test_triangle_boundary():
         assert np.allclose(q.points[:, 1], 0)
         assert np.isclose(q.weights.sum(), 1)
         assert np.isclose(q.weights @ q.points[:, 0] ** order, 1 / (order + 1))
+        assert np.all(q.weights > 0)
 
 
 def test_tetra_boundary():

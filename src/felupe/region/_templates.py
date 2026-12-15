@@ -1066,6 +1066,65 @@ class RegionQuadraticTriangle(Region):
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
+class RegionQuadraticTriangleBoundary(RegionBoundary):
+    """A boundary region with a quadratic triangle element.
+
+    Examples
+    --------
+    Plot the element with its point-ids and the applied quadrature rule.
+
+    .. pyvista-plot::
+       :force_static:
+
+       >>> import felupe as fem
+       >>>
+       >>> mesh = fem.Rectangle().triangulate().add_midpoints_edges()
+       >>> region = fem.RegionQuadraticTriangleBoundary(mesh)
+       >>> region
+       <felupe Region object>
+         Element formulation: QuadraticTriangle
+         Quadrature rule: TriangleBoundary
+         Gradient evaluated: True
+         Hessian evaluated: False
+
+       >>> region.plot().show()
+
+    See Also
+    --------
+    felupe.RegionBoundary : A numeric boundary-region as a combination of a mesh, an
+        element and a numeric integration scheme (quadrature rule).
+    """
+
+    cell_type = "triangle6"
+    Element = QuadraticTriangle
+    Quadrature = staticmethod(partial(TriangleBoundaryQuadrature, order=2))
+
+    def __init__(
+        self,
+        mesh,
+        quadrature=None,
+        grad=True,
+        only_surface=True,
+        mask=None,
+        ensure_3d=False,
+        **kwargs,
+    ):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
+        super().__init__(
+            mesh,
+            element,
+            quadrature,
+            grad=grad,
+            only_surface=only_surface,
+            mask=mask,
+            ensure_3d=ensure_3d,
+            **kwargs,
+        )
+
+
 class RegionQuadraticTetra(Region):
     """A region with a quadratic tetra element.
 

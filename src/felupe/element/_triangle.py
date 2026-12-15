@@ -214,7 +214,7 @@ class QuadraticTriangle(Element):
             [
                 [4 * (t1 - t2), -4 * t2],
                 [4 * t3, 4 * t2],
-                [-4 * t3, 4 * (t1 - t2)],
+                [-4 * t3, 4 * (t1 - t3)],
             ]
         )
         dhdr = np.vstack((dhdr_a, dhdr_b))

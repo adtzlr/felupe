@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Fix the partial derivative of the sixth shape function `h_5 = 4 s (1 - r - s)` w.r.t. the second natural coordinate `s` of `QuadraticTriangle.gradient()` (#1349), which is `4 (1 - r - 2 s)` now. Before, it was `4 (1 - 2 r - s)`, i.e. the gradients of the shape functions 0, 2 and 5 were wrong at all points with `r != s`. The error vanishes for fields which are linear on the edge (2, 0), e.g. the patch test and the geometry of straight-sided cells, and its integral vanishes for symmetric quadrature rules, but the gradients of quadratic fields at the quadrature points were wrong, e.g. the deformation gradient, the stresses and the stiffness of a `SolidBody` on a `RegionQuadraticTriangle`. A test checks the gradients of all elements by the central differences of their shape functions.
+
 ## [12.5.0] - 2026-12-15
 
 ### Added

@@ -3,6 +3,12 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Added
+- Add `RegionTriangleMINIBoundary` and `RegionTetraMINIBoundary`, boundary regions of triangle- and tetra-MINI elements (#1352). The rotated boundary cells keep the bubble point, its shape function is invariant w.r.t. the rotations of the vertices. The bubble vanishes on the faces, i.e. the area vectors and the normals are equal to those of `RegionTriangleBoundary` and `RegionTetraBoundary`, but the gradients of the fields on the boundary contain the normal derivative of the bubble, e.g. for the stresses on the boundary.
+
+### Changed
+- `RegionTriangleBoundary` and `RegionTetraBoundary` take the vertices of the cells, like `RegionTriangle` and `RegionTetra` (#1352), e.g. of a mesh of MINI elements (with a bubble point) or of quadratic elements. For pressures and surface loads, the bubble of a MINI element may be dropped, because it vanishes on the faces.
+
 ## [12.5.1] - 2026-12-15
 
 ### Fixed

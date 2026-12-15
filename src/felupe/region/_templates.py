@@ -828,8 +828,14 @@ class RegionTriangleBoundary(RegionBoundary):
             quadrature = self.Quadrature()
 
         element = self.Element()
+
+        if len(mesh.cells.T) > 3:
+            m = Mesh(mesh.points, mesh.cells[:, :3], "triangle")
+        else:
+            m = mesh
+
         super().__init__(
-            mesh,
+            m,
             element,
             quadrature,
             grad=grad,
@@ -933,8 +939,14 @@ class RegionTetraBoundary(RegionBoundary):
             quadrature = self.Quadrature()
 
         element = self.Element()
+
+        if len(mesh.cells.T) > 4:
+            m = Mesh(mesh.points, mesh.cells[:, :4], "tetra")
+        else:
+            m = mesh
+
         super().__init__(
-            mesh,
+            m,
             element,
             quadrature,
             grad=grad,
@@ -987,6 +999,69 @@ class RegionTriangleMINI(Region):
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
+class RegionTriangleMINIBoundary(RegionBoundary):
+    """A boundary region with a triangle-MINI element.
+
+    Examples
+    --------
+    Plot the element with its point-ids and the applied quadrature rule.
+
+    .. pyvista-plot::
+       :force_static:
+
+       >>> import felupe as fem
+       >>>
+       >>> mesh = fem.Rectangle().triangulate().add_midpoints_faces()
+       >>> region = fem.RegionTriangleMINIBoundary(mesh)
+       >>> region
+       <felupe Region object>
+         Element formulation: TriangleMINI
+         Quadrature rule: TriangleBoundary
+         Gradient evaluated: True
+         Hessian evaluated: False
+
+       >>> region.plot().show()
+
+    See Also
+    --------
+    felupe.RegionBoundary : A numeric boundary-region as a combination of a mesh, an
+        element and a numeric integration scheme (quadrature rule).
+    """
+
+    cell_type = "triangle"
+    Element = TriangleMINI
+    Quadrature = staticmethod(partial(TriangleBoundaryQuadrature, order=2))
+
+    def __init__(
+        self,
+        mesh,
+        quadrature=None,
+        grad=True,
+        only_surface=True,
+        mask=None,
+        ensure_3d=False,
+        bubble_multiplier=0.1,
+        **kwargs,
+    ):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element(bubble_multiplier=bubble_multiplier)
+
+        m = Mesh(mesh.points, mesh.cells, "triangle")
+
+        super().__init__(
+            m,
+            element,
+            quadrature,
+            grad=grad,
+            only_surface=only_surface,
+            mask=mask,
+            ensure_3d=ensure_3d,
+            **kwargs,
+        )
+
+
 class RegionTetraMINI(Region):
     """A region with a tetra-MINI element.
 
@@ -1028,6 +1103,67 @@ class RegionTetraMINI(Region):
 
         element = self.Element(bubble_multiplier=bubble_multiplier)
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
+
+
+class RegionTetraMINIBoundary(RegionBoundary):
+    """A boundary region with a tetra-MINI element.
+
+    Examples
+    --------
+    Plot the element with its point-ids and the applied quadrature rule.
+
+    .. pyvista-plot::
+       :force_static:
+
+       >>> import felupe as fem
+       >>>
+       >>> mesh = fem.Cube().triangulate().add_midpoints_volumes()
+       >>> region = fem.RegionTetraMINIBoundary(mesh)
+       >>> region
+       <felupe Region object>
+         Element formulation: TetraMINI
+         Quadrature rule: TetrahedronBoundary
+         Gradient evaluated: True
+         Hessian evaluated: False
+
+       >>> region.plot().show()
+
+    See Also
+    --------
+    felupe.RegionBoundary : A numeric boundary-region as a combination of a mesh, an
+        element and a numeric integration scheme (quadrature rule).
+    """
+
+    cell_type = "tetra"
+    Element = TetraMINI
+    Quadrature = staticmethod(partial(TetraBoundaryQuadrature, order=2))
+
+    def __init__(
+        self,
+        mesh,
+        quadrature=None,
+        grad=True,
+        only_surface=True,
+        mask=None,
+        bubble_multiplier=0.1,
+        **kwargs,
+    ):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element(bubble_multiplier=bubble_multiplier)
+
+        m = Mesh(mesh.points, mesh.cells, "tetra")
+
+        super().__init__(
+            m,
+            element,
+            quadrature,
+            grad=grad,
+            only_surface=only_surface,
+            mask=mask,
+            **kwargs,
+        )
 
 
 class RegionQuadraticTriangle(Region):

@@ -230,8 +230,11 @@ def boundary_cells_tetra(mesh):
     "Convert the cells array of a tetra mesh into a boundary cells array."
 
     # "boundary" tetrahedrons (4 rotated tetrahedrons with the 1st face as n-th face of
-    # one original tetrahedron, the opposite point is the n-th point)
-    cells = mesh.cells[:, [[1, 3, 2, 0], [0, 2, 3, 1], [0, 3, 1, 2], [0, 1, 2, 3]]]
+    # one original tetrahedron, the opposite point is the n-th point). the bubble point
+    # of a tetra-MINI is kept, its shape function is invariant w.r.t. the rotations
+    i = [[1, 3, 2, 0], [0, 2, 3, 1], [0, 3, 1, 2], [0, 1, 2, 3]]
+    j = np.tile(np.arange(4, mesh.cells.shape[1]), (4, 1))
+    cells = mesh.cells[:, np.hstack([i, j])]
 
     return cells, cells[..., :3]
 
@@ -258,8 +261,11 @@ def boundary_cells_triangle(mesh):
     "Convert the cells array of a triangle mesh into a boundary cells array."
 
     # "boundary" triangles (3 rotated triangles with the 1st edge as n-th edge of one
-    # original triangle, the opposite point is the n-th point)
-    cells = mesh.cells[:, [[1, 2, 0], [2, 0, 1], [0, 1, 2]]]
+    # original triangle, the opposite point is the n-th point). the bubble point of a
+    # triangle-MINI is kept, its shape function is invariant w.r.t. the rotations
+    i = [[1, 2, 0], [2, 0, 1], [0, 1, 2]]
+    j = np.tile(np.arange(3, mesh.cells.shape[1]), (3, 1))
+    cells = mesh.cells[:, np.hstack([i, j])]
 
     return cells, cells[..., :2]
 

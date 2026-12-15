@@ -19,9 +19,11 @@ This module contains quadrature (numeric integration) schemes for different fini
 .. autosummary::
 
    quadrature.Triangle
+   quadrature.TriangleBoundary
    quadrature.Tetrahedron
    quadrature.TetrahedronBoundary
    TriangleQuadrature
+   TriangleBoundaryQuadrature
    TetrahedronQuadrature
    TetrahedronBoundaryQuadrature
 
@@ -64,6 +66,11 @@ This module contains quadrature (numeric integration) schemes for different fini
    :show-inheritance:
 
 .. autoclass:: felupe.quadrature.Tetrahedron
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: felupe.quadrature.TriangleBoundary
    :members:
    :undoc-members:
    :show-inheritance:

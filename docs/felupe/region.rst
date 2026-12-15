@@ -36,6 +36,7 @@ The cell type, the element and the default quadrature of a template-region are g
    RegionLagrange
    RegionQuadBoundary
    RegionHexahedronBoundary
+   RegionTriangleBoundary
    RegionTetraBoundary
    RegionVertex
    RegionTruss
@@ -78,6 +79,11 @@ The cell type, the element and the default quadrature of a template-region are g
    :show-inheritance:
 
 .. autoclass:: felupe.RegionTetra
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: felupe.RegionTriangleBoundary
    :members:
    :undoc-members:
    :show-inheritance:

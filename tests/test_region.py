@@ -96,6 +96,18 @@ def test_region():
     assert np.isclose(r.dV.sum(), 1)
     assert np.allclose(r.normals, [[[1]], [[0]], [[0]]])
 
+    mesh = fem.Cube(n=3).triangulate().add_midpoints_edges()
+    r = fem.RegionQuadraticTetraBoundary(mesh)
+    r = fem.RegionQuadraticTetraBoundary(mesh, only_surface=False)
+    r = fem.RegionQuadraticTetraBoundary(mesh, mask=mesh.x == 1)
+
+    m = r.mesh_faces()
+
+    assert np.allclose(m.points, mesh.points)
+    assert m.cell_type == "triangle6"
+    assert np.isclose(r.dV.sum(), 1)
+    assert np.allclose(r.normals, [[[1]], [[0]], [[0]]])
+
     mesh = fem.Rectangle(n=3).triangulate()
     r = fem.RegionTriangleBoundary(mesh)
     r = fem.RegionTriangleBoundary(mesh, only_surface=False)
@@ -232,15 +244,25 @@ def test_region_negative_weights():
         assert np.isclose(region.dV.sum(), 1)
 
     # the normals of a boundary region don't change their sign by negative weights
-    mesh = fem.Cube(n=3).triangulate()
-    region = fem.RegionTetraBoundary(mesh, mask=mesh.x == 1)
     quadrature = fem.TetrahedronBoundaryQuadrature(order=3)
     assert np.any(quadrature.weights < 0)
 
-    other = fem.RegionTetraBoundary(mesh, quadrature=quadrature, mask=mesh.x == 1)
-    assert np.isclose(other.dV.sum(), 1)
-    assert np.allclose(other.normals, region.normals)
-    assert np.allclose(other.dA / other.dV, other.normals)
+    for mesh, region_class in [
+        (fem.Cube(n=3).triangulate(), fem.RegionTetraBoundary),
+        (
+            fem.Cube(n=3).triangulate().add_midpoints_edges(),
+            fem.RegionQuadraticTetraBoundary,
+        ),
+    ]:
+        # the default quadratures have positive weights, i.e. positive areas
+        region = region_class(mesh, mask=mesh.x == 1)
+        assert np.all(region.dV > 0)
+
+        other = region_class(mesh, quadrature=quadrature, mask=mesh.x == 1)
+        assert np.any(other.dV < 0)
+        assert np.isclose(other.dV.sum(), 1)
+        assert np.allclose(other.normals, [[[1]], [[0]], [[0]]])
+        assert np.allclose(other.dA / other.dV, other.normals)
 
     # reversed cells are detected, and the hint of the error fixes them
     mesh = fem.Cube(n=3).triangulate()
@@ -351,6 +373,10 @@ def test_region_boundary_reload():
     for mesh, region_class in [
         (fem.Cube(n=3), fem.RegionHexahedronBoundary),
         (fem.Cube(n=3).triangulate(), fem.RegionTetraBoundary),
+        (
+            fem.Cube(n=3).triangulate().add_midpoints_edges(),
+            fem.RegionQuadraticTetraBoundary,
+        ),
         (fem.Rectangle(n=4), fem.RegionQuadBoundary),
         (fem.Rectangle(n=4).triangulate(), fem.RegionTriangleBoundary),
     ]:
@@ -389,6 +415,10 @@ def test_region_boundary_reload():
     for mesh, region_class in [
         (fem.Cube(n=3), fem.RegionHexahedronBoundary),
         (fem.Cube(n=3).triangulate(), fem.RegionTetraBoundary),
+        (
+            fem.Cube(n=3).triangulate().add_midpoints_edges(),
+            fem.RegionQuadraticTetraBoundary,
+        ),
     ]:
         region = region_class(mesh, mask=mesh.points[:, 0] == 1)
         reference = force(region)
@@ -439,6 +469,7 @@ def test_region_templates_class_attributes():
         fem.RegionTetraMINI: tetra.add_midpoints_volumes(),
         fem.RegionQuadraticTriangle: triangle.add_midpoints_edges(),
         fem.RegionQuadraticTetra: tetra.add_midpoints_edges(),
+        fem.RegionQuadraticTetraBoundary: tetra.add_midpoints_edges(),
         fem.RegionVertex: fem.mesh.Point(),
         fem.RegionTruss: fem.mesh.Line(n=3),
     }

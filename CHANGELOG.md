@@ -3,6 +3,8 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+## [12.5.0] - 2026-12-15
+
 ### Added
 - Add `RegionQuadraticTriangleBoundary`, a boundary region of quadratic triangles, analog to `RegionQuadraticQuadBoundary` (#1346). The boundary cells are the three rotated quadratic triangles of a quadratic triangle with the edge as first edge and the opposite point as last vertex, `RegionBoundary.mesh_faces()` returns a line3-mesh.
 - Add `RegionQuadraticTetraBoundary`, a boundary region of quadratic tetrahedrons, analog to `RegionQuadraticHexahedronBoundary` (#1344). The boundary cells are the four rotated quadratic tetrahedrons of a quadratic tetrahedron with the face as first face and the opposite point as last point, `RegionBoundary.mesh_faces()` returns a triangle6-mesh.

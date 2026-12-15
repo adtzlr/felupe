@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ._gauss_legendre import GaussLegendre
 from ._scheme import Scheme
 
 
@@ -114,3 +115,45 @@ class Triangle(Scheme):
             raise NotImplementedError("order must be 1, 2, 3 or 5.")
 
         super().__init__(scheme.points, scheme.weights)
+
+
+class TriangleBoundary(GaussLegendre):
+    r"""A quadrature scheme suitable for the edges of Triangles of arbitrary order on
+    the interval :math:`[0, 1]`.
+
+    Parameters
+    ----------
+    order : int
+        The order of the quadrature scheme. Polynomials up to this degree are integrated
+        exactly.
+
+    Notes
+    -----
+    The quadrature points of a one-dimensional :class:`~felupe.GaussLegendre` scheme
+    with ``order // 2 + 1`` sample points are mapped to the interval :math:`[0, 1]` and
+    projected onto the first edge of a triangle, i.e. :math:`s=0`.
+
+    Examples
+    --------
+    .. pyvista-plot::
+       :force_static:
+
+       >>> import felupe as fem
+       >>>
+       >>> element = fem.Triangle()
+       >>> quadrature = fem.TriangleBoundaryQuadrature(order=3)
+       >>> quadrature.plot(
+       ...     plotter=element.plot(add_point_labels=False, show_points=False),
+       ...     weighted=True,
+       ... ).show()
+
+    """
+
+    def __init__(self, order: int):
+        super().__init__(order=order // 2, dim=1)
+
+        # quadrature points mapped to [0, 1] and projected onto the first edge of a
+        # triangle
+        self.points = np.pad((1 + self.points) / 2, ((0, 0), (0, 1)))
+        self.weights = self.weights / 2
+        self.npoints, self.dim = self.points.shape

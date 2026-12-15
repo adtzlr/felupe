@@ -26,6 +26,7 @@ from ..quadrature import GaussLegendre, GaussLegendreBoundary, GaussLobatto
 from ..quadrature import Tetrahedron as TetraQuadrature
 from ..quadrature import TetrahedronBoundary as TetraBoundaryQuadrature
 from ..quadrature import Triangle as TriangleQuadrature
+from ..quadrature import TriangleBoundary as TriangleBoundaryQuadrature
 from ._boundary import RegionBoundary
 from ._region import Region
 
@@ -778,6 +779,65 @@ class RegionTriangle(Region):
             m = mesh
 
         super().__init__(m, element, quadrature, grad=grad, **kwargs)
+
+
+class RegionTriangleBoundary(RegionBoundary):
+    """A boundary region with a triangle element.
+
+    Examples
+    --------
+    Plot the element with its point-ids and the applied quadrature rule.
+
+    .. pyvista-plot::
+       :force_static:
+
+       >>> import felupe as fem
+       >>>
+       >>> mesh = fem.Rectangle().triangulate()
+       >>> region = fem.RegionTriangleBoundary(mesh)
+       >>> region
+       <felupe Region object>
+         Element formulation: Triangle
+         Quadrature rule: TriangleBoundary
+         Gradient evaluated: True
+         Hessian evaluated: False
+
+       >>> region.plot().show()
+
+    See Also
+    --------
+    felupe.RegionBoundary : A numeric boundary-region as a combination of a mesh, an
+        element and a numeric integration scheme (quadrature rule).
+    """
+
+    cell_type = "triangle"
+    Element = Triangle
+    Quadrature = staticmethod(partial(TriangleBoundaryQuadrature, order=1))
+
+    def __init__(
+        self,
+        mesh,
+        quadrature=None,
+        grad=True,
+        only_surface=True,
+        mask=None,
+        ensure_3d=False,
+        **kwargs,
+    ):
+        if quadrature is None:
+            quadrature = self.Quadrature()
+
+        element = self.Element()
+        super().__init__(
+            mesh,
+            element,
+            quadrature,
+            grad=grad,
+            only_surface=only_surface,
+            mask=mask,
+            ensure_3d=ensure_3d,
+            **kwargs,
+        )
 
 
 class RegionTetra(Region):

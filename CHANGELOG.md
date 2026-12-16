@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Changed
+- Change the default `bubble_multiplier` of the MINI elements and regions to the normalized bubble (#1369), i.e. `27 r s (1 - r - s)` for `TriangleMINI` and `256 r s t (1 - r - s - t)` for `TetraMINI`, which is one at the bubble point (the centroid). Before, the default was 1.0 for the elements and 0.1 for the regions `RegionTriangleMINI`, `RegionTetraMINI`, `RegionTriangleMINIBoundary` and `RegionTetraMINIBoundary` (a workaround for the distorted geometry of #1354). The regions take the default of the element now (`bubble_multiplier=None`). Since #1357 and #1358, the results don't depend on the multiplier, only the values of the fields at the bubble points, which are the displacements of the bubbles at the centroids now and have the same order of magnitude as the values at the vertices. The parameter `bubble_multiplier` is documented in the docstrings of the elements.
+
 ## [12.6.1] - 2026-12-16
 
 ### Fixed

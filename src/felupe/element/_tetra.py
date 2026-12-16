@@ -66,14 +66,22 @@ class TetraMINI(Element):
     r"""A 3D tetrahedron element formulation with bubble-enriched linear shape
     functions.
 
+    Parameters
+    ----------
+    bubble_multiplier : float, optional
+        The multiplier :math:`a` of the shape function of the bubble (default is
+        256.0). The default value normalizes the bubble, i.e. it is one at the bubble
+        point (the centroid). The results don't depend on the multiplier, only the
+        values of a field at the bubble points, which are scaled by :math:`1 / a`.
+
     Notes
     -----
     The MINI tetrahedron element is defined by five points (0-4). [1]
 
     The geometry is interpolated by the linear shape functions only, see the attribute
     ``geometry_points``. The bubble is an enrichment, i.e. the coefficient of its
-    shape function is an amplitude and not the value at the bubble point. The bubble
-    is scaled by the ``bubble_multiplier``.
+    shape function is an amplitude and not a coordinate. For the default (normalized)
+    bubble, the coefficient is the value of the bubble at the bubble point.
 
     The shape functions :math:`\boldsymbol{h}` are given in terms of the coordinates
     :math:`(r,s,t)`.
@@ -85,7 +93,7 @@ class TetraMINI(Element):
                r \\
                s \\
                t \\
-               r s t (1-r-s-t)
+               a\ r s t (1-r-s-t)
            \end{bmatrix}
 
     Examples
@@ -104,7 +112,7 @@ class TetraMINI(Element):
        Toolkit, 4th ed. Kitware, 2006. ISBN: 978-1-930934-19-1.
     """
 
-    def __init__(self, bubble_multiplier=1.0):
+    def __init__(self, bubble_multiplier=256.0):
         self.points = np.array(
             [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1 / 4, 1 / 4, 1 / 4]],
             dtype=float,

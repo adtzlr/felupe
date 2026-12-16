@@ -959,6 +959,9 @@ class RegionTetraBoundary(RegionBoundary):
 class RegionTriangleMINI(Region):
     """A region with a triangle-MINI element.
 
+    The multiplier of the bubble ``bubble_multiplier`` defaults to the one of the
+    element (the normalized bubble), see :class:`~felupe.TriangleMINI`.
+
     Examples
     --------
     Plot the element with its point-ids and the applied quadrature rule.
@@ -989,18 +992,25 @@ class RegionTriangleMINI(Region):
         mesh,
         quadrature=None,
         grad=True,
-        bubble_multiplier=0.1,
+        bubble_multiplier=None,
         **kwargs,
     ):
         if quadrature is None:
             quadrature = self.Quadrature()
 
-        element = self.Element(bubble_multiplier=bubble_multiplier)
+        if bubble_multiplier is None:
+            element = self.Element()
+        else:
+            element = self.Element(bubble_multiplier=bubble_multiplier)
+
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
 class RegionTriangleMINIBoundary(RegionBoundary):
     """A boundary region with a triangle-MINI element.
+
+    The multiplier of the bubble ``bubble_multiplier`` defaults to the one of the
+    element (the normalized bubble), see :class:`~felupe.TriangleMINI`.
 
     Examples
     --------
@@ -1040,13 +1050,16 @@ class RegionTriangleMINIBoundary(RegionBoundary):
         only_surface=True,
         mask=None,
         ensure_3d=False,
-        bubble_multiplier=0.1,
+        bubble_multiplier=None,
         **kwargs,
     ):
         if quadrature is None:
             quadrature = self.Quadrature()
 
-        element = self.Element(bubble_multiplier=bubble_multiplier)
+        if bubble_multiplier is None:
+            element = self.Element()
+        else:
+            element = self.Element(bubble_multiplier=bubble_multiplier)
 
         m = Mesh(mesh.points, mesh.cells, "triangle")
 
@@ -1064,6 +1077,9 @@ class RegionTriangleMINIBoundary(RegionBoundary):
 
 class RegionTetraMINI(Region):
     """A region with a tetra-MINI element.
+
+    The multiplier of the bubble ``bubble_multiplier`` defaults to the one of the
+    element (the normalized bubble), see :class:`~felupe.TetraMINI`.
 
     Examples
     --------
@@ -1095,18 +1111,25 @@ class RegionTetraMINI(Region):
         mesh,
         quadrature=None,
         grad=True,
-        bubble_multiplier=0.1,
+        bubble_multiplier=None,
         **kwargs,
     ):
         if quadrature is None:
             quadrature = self.Quadrature()
 
-        element = self.Element(bubble_multiplier=bubble_multiplier)
+        if bubble_multiplier is None:
+            element = self.Element()
+        else:
+            element = self.Element(bubble_multiplier=bubble_multiplier)
+
         super().__init__(mesh, element, quadrature, grad=grad, **kwargs)
 
 
 class RegionTetraMINIBoundary(RegionBoundary):
     """A boundary region with a tetra-MINI element.
+
+    The multiplier of the bubble ``bubble_multiplier`` defaults to the one of the
+    element (the normalized bubble), see :class:`~felupe.TetraMINI`.
 
     Examples
     --------
@@ -1145,13 +1168,16 @@ class RegionTetraMINIBoundary(RegionBoundary):
         grad=True,
         only_surface=True,
         mask=None,
-        bubble_multiplier=0.1,
+        bubble_multiplier=None,
         **kwargs,
     ):
         if quadrature is None:
             quadrature = self.Quadrature()
 
-        element = self.Element(bubble_multiplier=bubble_multiplier)
+        if bubble_multiplier is None:
+            element = self.Element()
+        else:
+            element = self.Element(bubble_multiplier=bubble_multiplier)
 
         m = Mesh(mesh.points, mesh.cells, "tetra")
 

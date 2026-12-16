@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Fix the docstrings of the elements (#1367): the shape functions of the vertices of `QuadraticTriangle` are `t_i (2 t_i - 1)` (before, the linear functions were given), the mid-face points of `TriQuadraticHexahedron` lie on the faces `r=-1`, `r=1`, `s=-1`, `s=1`, `t=-1` and `t=1` (before, the faces of the VTK book were listed, which don't match the points of the element). Document the parameters `order`, `dim`, `interval` and `permute` of `ArbitraryOrderLagrange` and the condition of its curve-parameter matrix for high orders.
+
 ## [12.6.1] - 2026-12-16
 
 ### Fixed

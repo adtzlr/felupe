@@ -162,13 +162,27 @@ class QuadraticTriangle(Element):
     .. math::
 
        \boldsymbol{h}(r,s) = \begin{bmatrix}
-               1-r-s \\
-               r \\
-               s \\
-               4 r (1-r-s) \\
-               4 r s \\
-               4 s (1-r-s)
+               t_1 (2 t_1 - 1) \\
+               t_2 (2 t_2 - 1) \\
+               t_3 (2 t_3 - 1) \\
+               4 t_1 t_2 \\
+               4 t_2 t_3 \\
+               4 t_3 t_1
            \end{bmatrix}
+
+    with
+
+    .. math::
+
+       t_1 &= 1 - r - s
+
+       t_2 &= r
+
+       t_3 &= s
+
+    The shape functions of the vertices are evaluated by the linear shape functions
+    :math:`t_i`, which are corrected by the halves of the shape functions of the two
+    adjacent mid-edge points, e.g. :math:`h_1 = t_1 - (h_4 + h_6) / 2`.
 
     Examples
     --------

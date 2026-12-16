@@ -143,8 +143,23 @@ def lagrange_hexahedron(order):
 
 
 class ArbitraryOrderLagrange(Element):
-    r"""A n-dimensional Lagrange finite element (e.g. line, quad or hexahdron) of
+    r"""A n-dimensional Lagrange finite element (e.g. line, quad or hexahedron) of
     arbitrary order.
+
+    Parameters
+    ----------
+    order : int
+        The polynomial order of the shape functions per axis, i.e. there are
+        ``order + 1`` points per axis.
+    dim : int
+        The dimension of the element: 1 (line), 2 (quad) or 3 (hexahedron).
+    interval : tuple of float, optional
+        The interval of the natural coordinates per axis (default is ``(-1, 1)``).
+    permute : bool, optional
+        A flag to permute the points (and the shape functions) to the VTK-ordering of
+        Lagrange cells, i.e. vertices, edges, faces and the volume (default is True).
+        If False, the points are ordered in a grid with the first axis as the fastest
+        varying axis.
 
     Notes
     -----
@@ -153,9 +168,9 @@ class ArbitraryOrderLagrange(Element):
 
     The basis function vector is generated with row-stacking of the individual lagrange
     polynomials. Each polynomial defined in the interval :math:`[-1,1]` is a function of
-    the parameter :math:`r`. The curve parameters matrix :math:`\boldsymbol{A}` is of
-    symmetric shape due to the fact that for each evaluation point :math:`r_j` exactly
-    one basis function :math:`h_j(r)` is needed.
+    the parameter :math:`r`. The curve parameters matrix :math:`\boldsymbol{A}` is
+    square due to the fact that for each evaluation point :math:`r_j` exactly one basis
+    function :math:`h_j(r)` is needed.
 
     ..  math::
 
@@ -176,6 +191,12 @@ class ArbitraryOrderLagrange(Element):
             \boldsymbol{r}(r_p)\end{bmatrix}
 
         \boldsymbol{A}^T &= \boldsymbol{R}^{-1}
+
+    ..  note::
+        The points are equidistant. The condition number of :math:`\boldsymbol{R}`
+        increases rapidly with the order, e.g. about :math:`10^7` for order 8 and
+        :math:`10^{10}` for order 10, i.e. the shape functions lose accuracy for high
+        orders.
 
 
     **Interpolation and partial derivatives**

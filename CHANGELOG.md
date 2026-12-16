@@ -4,6 +4,7 @@ All notable changes to this project, starting from the latest release, will be d
 ## [Unreleased]
 
 ### Fixed
+- Fix the builds of the documentation on Read the Docs (#1363), which failed since v12.5.1. The example *Mixed-field hyperelasticity with quadratic triangles* (`examples/ex19_taylor-hood.py`) didn't converge with the correct gradients of `QuadraticTriangle` (#1349). Its frictional contact uses an allowable elastic slip `elastic_slip=0.01` now, i.e. a tangential multiplier which is proportional to the normal force, instead of a constant tangential multiplier `multiplier_tangential=2`.
 - Fix the hessian of the MINI regions `RegionTriangleMINI(hess=True)` and `RegionTetraMINI(hess=True)` (#1361), which raised a `ValueError` since v12.6.1. The second derivative of the geometry is also interpolated by the geometry points of the element, which is zero for the MINI elements.
 
 ## [12.6.1] - 2026-12-16

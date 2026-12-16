@@ -414,6 +414,41 @@ class QuadraticHexahedron(Element):
             ]
         )
 
+    def hessian(self, rst):
+        "Return the hessian of shape functions at given coordinates (r, s, t)."
+
+        x = np.asarray(rst, dtype=float)
+        d2hdrdr = np.zeros((20, 3, 3))
+
+        for a, point in enumerate(self.points):
+            f = 1 + point * x
+            zero = np.isclose(point, 0)
+
+            if not np.any(zero):
+                # corner point, h = f_r f_s f_t (r_a r + s_a s + t_a t - 2) / 8
+                for i, j, k in [(0, 1, 2), (1, 2, 0), (2, 0, 1)]:
+                    d2hdrdr[a, i, i] = f[j] * f[k] / 4
+
+                    # mixed derivatives w.r.t. (i, j) with the remaining axis k
+                    c = 2 * point[i] * x[i] + 2 * point[j] * x[j] + point[k] * x[k]
+                    d2hdrdr[a, i, j] = point[i] * point[j] * f[k] * c / 8
+                    d2hdrdr[a, j, i] = d2hdrdr[a, i, j]
+
+            else:
+                # mid-edge point with the edge along axis k,
+                # h = (1 - x_k²) f_i f_j / 4
+                k = np.argmax(zero)
+                i, j = [m for m in range(3) if m != k]
+
+                d2hdrdr[a, k, k] = -f[i] * f[j] / 2
+                d2hdrdr[a, k, i] = d2hdrdr[a, i, k] = -x[k] * point[i] * f[j] / 2
+                d2hdrdr[a, k, j] = d2hdrdr[a, j, k] = -x[k] * point[j] * f[i] / 2
+                d2hdrdr[a, i, j] = d2hdrdr[a, j, i] = (
+                    (1 - x[k] ** 2) * point[i] * point[j] / 4
+                )
+
+        return d2hdrdr
+
 
 class TriQuadraticHexahedron(Element):
     r"""A 3D hexahedron (brick) element formulation with tri-quadratic shape functions.

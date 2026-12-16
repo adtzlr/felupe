@@ -583,6 +583,38 @@ def test_region_mini_geometry():
         )
 
 
+def test_region_quadratic_hessian():
+    "The hessians of quadratic fields are exact on straight-sided quadratic cells."
+
+    for region in [
+        fem.RegionQuadraticTriangle(
+            fem.Rectangle(n=3).triangulate().add_midpoints_edges(), hess=True
+        ),
+        fem.RegionQuadraticTetra(
+            fem.Cube(n=3).triangulate().add_midpoints_edges(), hess=True
+        ),
+        fem.RegionQuadraticHexahedron(fem.Cube(n=3).add_midpoints_edges(), hess=True),
+    ]:
+        X = region.mesh.points
+        dim = X.shape[1]
+
+        # u = X_0² + X_0 X_1 (+ X_1 X_2)
+        values = X[:, 0] ** 2 + X[:, 0] * X[:, 1]
+        expected = np.zeros((dim, dim))
+        expected[0, 0] = 2
+        expected[0, 1] = expected[1, 0] = 1
+
+        if dim == 3:
+            values += X[:, 1] * X[:, 2]
+            expected[1, 2] = expected[2, 1] = 1
+
+        field = fem.Field(region, dim=1, values=values.reshape(-1, 1))
+        hess = field.hess()
+
+        assert hess.shape[:3] == (1, dim, dim)
+        assert np.allclose(hess[0], expected.reshape(dim, dim, 1, 1))
+
+
 def test_region_templates_class_attributes():
     # the cell type, the element and the default quadrature of the templates are
     # available without a region

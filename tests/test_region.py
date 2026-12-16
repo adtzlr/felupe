@@ -615,6 +615,50 @@ def test_region_quadratic_hessian():
         assert np.allclose(hess[0], expected.reshape(dim, dim, 1, 1))
 
 
+def test_region_mini_bubble_multiplier():
+    """The regions take the default multiplier of the elements. The results don't
+    depend on the multiplier, only the values at the bubble points."""
+
+    for mesh, Region, Element in [
+        (
+            fem.Rectangle(n=3).triangulate().add_midpoints_faces(),
+            fem.RegionTriangleMINI,
+            fem.TriangleMINI,
+        ),
+        (
+            fem.Cube(n=3).triangulate().add_midpoints_volumes(),
+            fem.RegionTetraMINI,
+            fem.TetraMINI,
+        ),
+    ]:
+        default = Element().bubble_multiplier
+        assert Region(mesh).element.bubble_multiplier == default
+
+        Boundary = getattr(fem, Region.__name__.replace("MINI", "MINIBoundary"))
+        assert Boundary(mesh).element.bubble_multiplier == default
+        assert Boundary(mesh, bubble_multiplier=1.0).element.bubble_multiplier == 1.0
+
+        results = []
+        for multiplier in [None, 1.0]:
+            region = Region(mesh, bubble_multiplier=multiplier)
+            field = fem.FieldsMixed(region, n=3, planestrain=mesh.dim == 2)
+            boundaries = fem.dof.uniaxial(field, clamped=True, move=0.2)
+            umat = fem.NearlyIncompressible(fem.NeoHooke(mu=1), bulk=5000)
+            solid = fem.SolidBody(umat, field)
+            fem.Job([fem.Step([solid], boundaries=boundaries)]).evaluate(verbose=0)
+
+            force = solid.assemble.vector().toarray().ravel()
+            dof1 = boundaries["move"].points * field[0].dim
+            results.append((force[dof1].sum(), field[0].values.copy()))
+
+        assert np.isclose(results[0][0], results[1][0])
+
+        # the values at the bubble points are scaled by the inverse multiplier
+        nbubbles = mesh.ncells
+        bubbles = [values[-nbubbles:] for _, values in results]
+        assert np.allclose(bubbles[0] * default, bubbles[1])
+
+
 def test_region_templates_class_attributes():
     # the cell type, the element and the default quadrature of the templates are
     # available without a region

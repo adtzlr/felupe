@@ -330,6 +330,12 @@ def test_mini_bubble_point():
 
         # the gradient of the bubble is zero at its maximum
         assert np.allclose(element.gradient(bubble)[-1], 0)
+
+        # the default (normalized) bubble is one at the bubble point
+        assert np.isclose(element.function(bubble)[-1], 1)
+
+        # the bubble is scaled by the multiplier
+        element = type(element)(bubble_multiplier=1.0)
         assert np.isclose(element.function(bubble)[-1], 1 / (dim + 1) ** (dim + 1))
 
 

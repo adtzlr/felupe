@@ -508,6 +508,66 @@ def test_region_boundary_mini():
         assert linear.mesh.cells.shape[1] == dim + 1
 
 
+def test_region_mini_geometry():
+    """The geometry of a MINI element is interpolated by its linear shape functions,
+    i.e. the geometric gradients don't depend on the coordinates of the bubble points
+    and the regions are invariant w.r.t. a translation of the mesh."""
+
+    for mesh, region_class, linear_class, cell_type in [
+        (
+            fem.Cube(n=3).triangulate(),
+            fem.RegionTetraMINI,
+            fem.RegionTetra,
+            "tetra5",
+        ),
+        (
+            fem.Rectangle(n=3).triangulate(),
+            fem.RegionTriangleMINI,
+            fem.RegionTriangle,
+            "triangle4",
+        ),
+    ]:
+        if mesh.cell_type == "tetra":
+            mesh_mini = mesh.add_midpoints_volumes(cell_type=cell_type)
+        else:
+            mesh_mini = mesh.add_midpoints_faces(cell_type=cell_type)
+
+        region = region_class(mesh_mini)
+        linear = linear_class(mesh, quadrature=region.quadrature)
+
+        assert np.allclose(region.dXdr, linear.dXdr)
+        assert np.allclose(region.dV, linear.dV)
+        assert np.allclose(region.dhdX[:-1], linear.dhdX)
+
+        # the bubble points don't change the geometry
+        mesh_moved = mesh_mini.copy()
+        mesh_moved.points[mesh.npoints :] += 0.1
+        region_moved = region_class(mesh_moved)
+
+        assert np.allclose(region_moved.dhdX, region.dhdX)
+
+        # translation of the mesh (a NegativeVolumeError was raised before)
+        mesh_translated = mesh_mini.copy()
+        mesh_translated.points += 100.0
+        region_translated = region_class(mesh_translated)
+
+        assert np.allclose(region_translated.dhdX, region.dhdX)
+        assert np.allclose(region_translated.dV, region.dV)
+
+        # the boundary regions
+        boundary = region_class.__name__.replace("MINI", "MINIBoundary")
+        boundary_class = getattr(fem, boundary)
+        dA = boundary_class(mesh_mini).dA
+        dA_translated = boundary_class(mesh_translated).dA
+
+        assert np.allclose(dA_translated, dA)
+
+        # the orientation of the cells
+        mesh_oriented = mesh_translated.orient_cells()
+
+        assert np.allclose(mesh_oriented.cells, mesh_translated.cells)
+
+
 def test_region_templates_class_attributes():
     # the cell type, the element and the default quadrature of the templates are
     # available without a region

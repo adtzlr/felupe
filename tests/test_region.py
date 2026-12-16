@@ -587,6 +587,10 @@ def test_region_mini_bubble_multiplier():
         default = Element().bubble_multiplier
         assert Region(mesh).element.bubble_multiplier == default
 
+        Boundary = getattr(fem, Region.__name__.replace("MINI", "MINIBoundary"))
+        assert Boundary(mesh).element.bubble_multiplier == default
+        assert Boundary(mesh, bubble_multiplier=1.0).element.bubble_multiplier == 1.0
+
         results = []
         for multiplier in [None, 1.0]:
             region = Region(mesh, bubble_multiplier=multiplier)

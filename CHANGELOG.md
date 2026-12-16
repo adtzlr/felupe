@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Take the mean of the four vertices of a tetrahedron for the midpoints on the volumes in `mesh.collect_volumes()`, `mesh.add_midpoints_volumes()` and `Mesh.add_midpoints_volumes()` (#1355). Before, the mean of the first three points was taken, i.e. the midpoint of the face `(0, 1, 2)`, also for `tetra10` and `tetra14` cells. The bubble points of tetra-MINI meshes, e.g. `Cube().triangulate().add_midpoints_volumes()`, are located at the centroids of the cells now. Before, the bubble points of cells with a face on the boundary of the mesh were also selected by point-based boundary conditions, e.g. `Boundary(field, fx=0)`, i.e. the amplitudes of the bubbles of these cells were fixed (or prescribed). The results on `RegionTetraMINI` change, e.g. the reaction force of a nearly incompressible block is 1.34592 instead of 1.37324, where 45 of 162 bubble points were located on the boundary.
+
 ## [12.6.0] - 2026-12-16
 
 ### Added

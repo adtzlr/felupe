@@ -3,6 +3,8 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+## [12.7.0] - 2026-12-16
+
 ### Added
 - Add the hessians of the shape functions of `QuadraticTriangle`, `QuadraticTetra` and `QuadraticHexahedron` (#1365), i.e. `RegionQuadraticTriangle(hess=True)`, `RegionQuadraticTetra(hess=True)` and `RegionQuadraticHexahedron(hess=True)` don't raise an `AttributeError` anymore. All elements implement the hessian now, a test checks the hessians of all elements by the central differences of their gradients.
 
@@ -10,9 +12,9 @@ All notable changes to this project, starting from the latest release, will be d
 - Change the default `bubble_multiplier` of the MINI elements and regions to the normalized bubble (#1369), i.e. `27 r s (1 - r - s)` for `TriangleMINI` and `256 r s t (1 - r - s - t)` for `TetraMINI`, which is one at the bubble point (the centroid). Before, the default was 1.0 for the elements and 0.1 for the regions `RegionTriangleMINI`, `RegionTetraMINI`, `RegionTriangleMINIBoundary` and `RegionTetraMINIBoundary` (a workaround for the distorted geometry of #1354). The regions take the default of the element now (`bubble_multiplier=None`). Since #1357 and #1358, the results don't depend on the multiplier, only the values of the fields at the bubble points, which are the displacements of the bubbles at the centroids now and have the same order of magnitude as the values at the vertices. The parameter `bubble_multiplier` is documented in the docstrings of the elements.
 
 ### Fixed
-- Fix the docstrings of the elements (#1367): the shape functions of the vertices of `QuadraticTriangle` are `t_i (2 t_i - 1)` (before, the linear functions were given), the mid-face points of `TriQuadraticHexahedron` lie on the faces `r=-1`, `r=1`, `s=-1`, `s=1`, `t=-1` and `t=1` (before, the faces of the VTK book were listed, which don't match the points of the element). Document the parameters `order`, `dim`, `interval` and `permute` of `ArbitraryOrderLagrange` and the condition of its curve-parameter matrix for high orders.
-- Fix the builds of the documentation on Read the Docs (#1363), which failed since v12.5.1. The example *Mixed-field hyperelasticity with quadratic triangles* (`examples/ex19_taylor-hood.py`) didn't converge with the correct gradients of `QuadraticTriangle` (#1349). Its frictional contact uses an allowable elastic slip `elastic_slip=0.01` now, i.e. a tangential multiplier which is proportional to the normal force, instead of a constant tangential multiplier `multiplier_tangential=2`.
 - Fix the hessian of the MINI regions `RegionTriangleMINI(hess=True)` and `RegionTetraMINI(hess=True)` (#1361), which raised a `ValueError` since v12.6.1. The second derivative of the geometry is also interpolated by the geometry points of the element, which is zero for the MINI elements.
+- Fix the builds of the documentation on Read the Docs (#1363), which failed since v12.5.1. The example *Mixed-field hyperelasticity with quadratic triangles* (`examples/ex19_taylor-hood.py`) didn't converge with the correct gradients of `QuadraticTriangle` (#1349). Its frictional contact uses an allowable elastic slip `elastic_slip=0.01` now, i.e. a tangential multiplier which is proportional to the normal force, instead of a constant tangential multiplier `multiplier_tangential=2`.
+- Fix the docstrings of the elements (#1367): the shape functions of the vertices of `QuadraticTriangle` are `t_i (2 t_i - 1)` (before, the linear functions were given), the mid-face points of `TriQuadraticHexahedron` lie on the faces `r=-1`, `r=1`, `s=-1`, `s=1`, `t=-1` and `t=1` (before, the faces of the VTK book were listed, which don't match the points of the element). Document the parameters `order`, `dim`, `interval` and `permute` of `ArbitraryOrderLagrange` and the condition of its curve-parameter matrix for high orders.
 
 ## [12.6.1] - 2026-12-16
 

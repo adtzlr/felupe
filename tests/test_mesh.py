@@ -419,6 +419,34 @@ def test_mesh_methods():
     assert isinstance(m, fem.Mesh)
 
 
+def test_mesh_midpoints_volumes():
+    "The midpoints on the volumes are the centroids of the cells."
+
+    for mesh in [
+        fem.Cube(n=3).triangulate(),
+        fem.Cube(n=3).triangulate().add_midpoints_edges(),
+        fem.Cube(n=3),
+        fem.Cube(n=3).add_midpoints_edges(),
+    ]:
+        vertices = {"tetra": 4, "tetra10": 4, "hexahedron": 8, "hexahedron20": 8}
+        n = vertices[mesh.cell_type]
+        centroids = mesh.points[mesh.cells[:, :n]].mean(axis=1)
+
+        points, cells, cell_type = fem.mesh.collect_volumes(
+            mesh.points, mesh.cells, mesh.cell_type
+        )
+        assert np.allclose(points, centroids)
+        assert np.allclose(mesh.collect_volumes().points, centroids)
+
+        mesh_new = mesh.add_midpoints_volumes()
+        assert np.allclose(mesh_new.points[mesh_new.cells[:, -1]], centroids)
+
+    # the bubble points of a tetra-MINI mesh are not located on the boundary
+    mesh = fem.Cube(n=3).triangulate().add_midpoints_volumes()
+    bubbles = mesh.points[mesh.cells[:, -1]]
+    assert np.all(bubbles > 0) and np.all(bubbles < 1)
+
+
 def test_mesh_fill_between():
     # 2d
     phi = np.linspace(1, 0.5, 11) * np.pi / 2

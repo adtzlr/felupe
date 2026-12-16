@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Fix the hessian of the MINI regions `RegionTriangleMINI(hess=True)` and `RegionTetraMINI(hess=True)` (#1361), which raised a `ValueError` since v12.6.1. The second derivative of the geometry is also interpolated by the geometry points of the element, which is zero for the MINI elements.
+
 ## [12.6.1] - 2026-12-16
 
 ### Fixed

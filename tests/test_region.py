@@ -567,6 +567,21 @@ def test_region_mini_geometry():
 
         assert np.allclose(mesh_oriented.cells, mesh_translated.cells)
 
+        # the hessian (the second derivative of the geometry is zero)
+        region_hess = region_class(mesh_mini, hess=True)
+        linear_hess = linear_class(mesh, quadrature=region.quadrature, hess=True)
+
+        assert np.allclose(region_hess.d2hdXdX[:-1], linear_hess.d2hdXdX)
+        assert np.allclose(
+            region_hess.d2hdXdX[-1],
+            np.einsum(
+                "IJqc,IKqc,JLqc->KLqc",
+                region_hess.d2hdrdr[-1],
+                region_hess.drdX,
+                region_hess.drdX,
+            ),
+        )
+
 
 def test_region_quadratic_hessian():
     "The hessians of quadratic fields are exact on straight-sided quadratic cells."

@@ -414,6 +414,41 @@ class QuadraticHexahedron(Element):
             ]
         )
 
+    def hessian(self, rst):
+        "Return the hessian of shape functions at given coordinates (r, s, t)."
+
+        x = np.asarray(rst, dtype=float)
+        d2hdrdr = np.zeros((20, 3, 3))
+
+        for a, point in enumerate(self.points):
+            f = 1 + point * x
+            zero = np.isclose(point, 0)
+
+            if not np.any(zero):
+                # corner point, h = f_r f_s f_t (r_a r + s_a s + t_a t - 2) / 8
+                for i, j, k in [(0, 1, 2), (1, 2, 0), (2, 0, 1)]:
+                    d2hdrdr[a, i, i] = f[j] * f[k] / 4
+
+                    # mixed derivatives w.r.t. (i, j) with the remaining axis k
+                    c = 2 * point[i] * x[i] + 2 * point[j] * x[j] + point[k] * x[k]
+                    d2hdrdr[a, i, j] = point[i] * point[j] * f[k] * c / 8
+                    d2hdrdr[a, j, i] = d2hdrdr[a, i, j]
+
+            else:
+                # mid-edge point with the edge along axis k,
+                # h = (1 - x_k²) f_i f_j / 4
+                k = np.argmax(zero)
+                i, j = [m for m in range(3) if m != k]
+
+                d2hdrdr[a, k, k] = -f[i] * f[j] / 2
+                d2hdrdr[a, k, i] = d2hdrdr[a, i, k] = -x[k] * point[i] * f[j] / 2
+                d2hdrdr[a, k, j] = d2hdrdr[a, j, k] = -x[k] * point[j] * f[i] / 2
+                d2hdrdr[a, i, j] = d2hdrdr[a, j, i] = (
+                    (1 - x[k] ** 2) * point[i] * point[j] / 4
+                )
+
+        return d2hdrdr
+
 
 class TriQuadraticHexahedron(Element):
     r"""A 3D hexahedron (brick) element formulation with tri-quadratic shape functions.
@@ -427,10 +462,12 @@ class TriQuadraticHexahedron(Element):
     followed by 6 mid-face points (20-25) and the last point (26) is the mid-volume
     point. Note that these mid-edge points correspond to the edges defined by (0,1),
     (1,2), (2,3), (3,0), (4,5), (5,6), (6,7), (7,4), (0,4), (1,5), (2,6), (3,7). The
-    mid-surface points lie on the faces defined by (first edge point id's, than mid-edge
-    point id's): (0,1,5,4;8,17,12,16), (1,2,6,5;9,18,13,17), (2,3,7,6,10,19,14,18),
-    (3,0,4,7;11,16,15,19), (0,1,2,3;8,9,10,11), (4,5,6,7;12,13,14,15). The last point
-    lies in the center (0,1,2,3,4,5,6,7). [1]
+    mid-face points lie on the faces :math:`r=-1`, :math:`r=1`, :math:`s=-1`,
+    :math:`s=1`, :math:`t=-1` and :math:`t=1`, which are defined by (first the corner
+    point ids, then the mid-edge point ids): (0,3,7,4;11,19,15,16),
+    (1,2,6,5;9,18,13,17), (0,1,5,4;8,17,12,16), (3,2,6,7;10,18,14,19),
+    (0,1,2,3;8,9,10,11), (4,5,6,7;12,13,14,15). The last point lies in the center
+    (0,1,2,3,4,5,6,7). [1]
 
     The shape functions :math:`\boldsymbol{h}` are given in terms of the coordinates
     :math:`(r,s,t)`.

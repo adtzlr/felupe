@@ -303,3 +303,19 @@ class QuadraticTetra(Element):
         dtdr = np.array([[-1, -1, -1], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)
 
         return np.dot(dhdt, dtdr)
+
+    def hessian(self, rst):
+        "Return the hessian of shape functions at given coordinates (r, s, t)."
+
+        # the second derivatives w.r.t. the coordinates (t1, t2, t3, t4) are constant:
+        # d²(ti (2 ti - 1)) / dti² = 4 and d²(4 ti tj) / dti dtj = 4
+        d2hdtdt = np.zeros((10, 4, 4))
+        d2hdtdt[np.arange(4), np.arange(4), np.arange(4)] = 4
+
+        edges = np.array([[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]])
+        d2hdtdt[np.arange(4, 10), edges[:, 0], edges[:, 1]] = 4
+        d2hdtdt[np.arange(4, 10), edges[:, 1], edges[:, 0]] = 4
+
+        dtdr = np.array([[-1, -1, -1], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)
+
+        return np.einsum("aij,ik,jl->akl", d2hdtdt, dtdr, dtdr)

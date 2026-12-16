@@ -42,7 +42,7 @@ top = fem.ContactRigidPlane(
     items=[solid],
     friction=0.5,
     multiplier=10,  # increase contact normal multiplier
-    multiplier_tangential=2,  # increase contact tangential multiplier
+    elastic_slip=0.01,  # tangential multiplier proportional to the normal force
 )
 kwargs = dict(line_width=5, opacity=1, sym=(True, False), size=2)
 mesh.plot(nonlinear_subdivision=4, plotter=top.plot(**kwargs)).show()

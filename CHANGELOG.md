@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Fix the bubble point of `TetraMINI`, which is the centroid `[1/4, 1/4, 1/4]` of the tetrahedron now (#1356). Before, the point `[1/3, 1/3, 1/3]` was located on the face `r + s + t = 1`, where the bubble is zero. The shape functions and their gradients are not changed, only the points of the element, e.g. for `TetraMINI().plot()`.
+
 ## [12.6.0] - 2026-12-16
 
 ### Added

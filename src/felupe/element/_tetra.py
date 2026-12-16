@@ -101,7 +101,7 @@ class TetraMINI(Element):
 
     def __init__(self, bubble_multiplier=1.0):
         self.points = np.array(
-            [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1 / 3, 1 / 3, 1 / 3]],
+            [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1 / 4, 1 / 4, 1 / 4]],
             dtype=float,
         )
         self.cells = np.arange(len(self.points) - 1).reshape(1, -1)

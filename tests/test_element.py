@@ -280,6 +280,21 @@ def test_tet_mini():
     assert d2hdrdr.shape == (5, 3, 3)
 
 
+def test_mini_bubble_point():
+    "The bubble points of the MINI elements are the centroids of the elements."
+
+    for element in [fem.TriangleMINI(), fem.TetraMINI()]:
+        vertices = element.points[:-1]
+        bubble = element.points[-1]
+        dim = vertices.shape[1]
+
+        assert np.allclose(bubble, vertices.mean(axis=0))
+
+        # the gradient of the bubble is zero at its maximum
+        assert np.allclose(element.gradient(bubble)[-1], 0)
+        assert np.isclose(element.function(bubble)[-1], 1 / (dim + 1) ** (dim + 1))
+
+
 def test_aol():
     aol32 = fem.element.ArbitraryOrderLagrange(order=3, dim=2)
     aol23 = fem.element.ArbitraryOrderLagrange(order=2, dim=3)

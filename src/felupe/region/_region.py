@@ -448,9 +448,11 @@ class Region:
             dhdr = region.dhdr
             geometry_points = getattr(region.element, "geometry_points", None)
 
-            if geometry_points is not None:
-                cells = cells[:, geometry_points]
-                dhdr = dhdr[geometry_points]
+            if geometry_points is None:
+                geometry_points = slice(None)
+
+            cells = cells[:, geometry_points]
+            dhdr = dhdr[geometry_points]
 
             region.dXdr = np.einsum(
                 "caI,aJqc->IJqc", region.mesh.points[cells], dhdr, order="C"
@@ -495,10 +497,11 @@ class Region:
                     region.drdX,
                 )
 
+                # (the geometry is interpolated by the geometry points of the element)
                 d2Xdrdr = np.einsum(
                     "caM,aIJqc->MIJqc",
                     region.mesh.points[cells],
-                    region.d2hdrdr,
+                    region.d2hdrdr[geometry_points],
                 )
                 region.d2hdXdX -= np.einsum(
                     "aMqc,MIJqc,IKqc,JLqc->aKLqc",

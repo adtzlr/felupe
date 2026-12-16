@@ -224,6 +224,44 @@ def test_gradients():
         assert np.allclose(element.gradient(x), dhdr)
 
 
+def test_hessians():
+    "The hessians are the central differences of the gradients of all elements."
+
+    elements = [
+        fem.Vertex(),
+        fem.Line(),
+        fem.ConstantQuad(),
+        fem.Quad(),
+        fem.QuadraticQuad(),
+        fem.BiQuadraticQuad(),
+        fem.ConstantHexahedron(),
+        fem.Hexahedron(),
+        fem.QuadraticHexahedron(),
+        fem.TriQuadraticHexahedron(),
+        fem.Triangle(),
+        fem.TriangleMINI(),
+        fem.QuadraticTriangle(),
+        fem.Tetra(),
+        fem.TetraMINI(),
+        fem.QuadraticTetra(),
+        fem.ArbitraryOrderLagrangeElement(order=3, dim=2),
+        fem.ArbitraryOrderLagrangeElement(order=2, dim=3),
+    ]
+
+    for element in elements:
+        dim = element.points.shape[1]
+        x = np.array([0.1, 0.2, 0.3])[:dim]
+        dx = 1e-4 * np.eye(dim)
+
+        dhdr = element.gradient
+        d2hdrdr = np.stack([(dhdr(x + d) - dhdr(x - d)) / 2e-4 for d in dx], axis=2)
+
+        hess = element.hessian(x)
+        assert hess.shape == (len(element.function(x)), dim, dim)
+        assert np.allclose(hess, d2hdrdr)
+        assert np.allclose(hess, np.swapaxes(hess, 1, 2))
+
+
 def test_tri_mini():
     trim = fem.element.TriangleMINI()
 

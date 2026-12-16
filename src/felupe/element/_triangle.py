@@ -232,3 +232,20 @@ class QuadraticTriangle(Element):
         dhdr[2] += -dhdr[4] / 2 - dhdr[5] / 2
 
         return dhdr
+
+    def hessian(self, rs):
+        "Return the hessian of shape functions at given coordinates (r, s)."
+
+        # the hessians of the linear shape functions are zero, the hessians of the
+        # quadratic (mid-edge) shape functions 4 r (1 - r - s), 4 r s, 4 s (1 - r - s)
+        # are constant
+        d2hdrdr = np.zeros((6, 2, 2))
+        d2hdrdr[3] = [[-8, -4], [-4, 0]]
+        d2hdrdr[4] = [[0, 4], [4, 0]]
+        d2hdrdr[5] = [[0, -4], [-4, -8]]
+
+        d2hdrdr[0] += -d2hdrdr[3] / 2 - d2hdrdr[5] / 2
+        d2hdrdr[1] += -d2hdrdr[3] / 2 - d2hdrdr[4] / 2
+        d2hdrdr[2] += -d2hdrdr[4] / 2 - d2hdrdr[5] / 2
+
+        return d2hdrdr

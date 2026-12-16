@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Added
+- Add the hessians of the shape functions of `QuadraticTriangle`, `QuadraticTetra` and `QuadraticHexahedron` (#1365), i.e. `RegionQuadraticTriangle(hess=True)`, `RegionQuadraticTetra(hess=True)` and `RegionQuadraticHexahedron(hess=True)` don't raise an `AttributeError` anymore. All elements implement the hessian now, a test checks the hessians of all elements by the central differences of their gradients.
+
 ## [12.6.1] - 2026-12-16
 
 ### Fixed

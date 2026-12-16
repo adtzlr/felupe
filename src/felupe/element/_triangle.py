@@ -69,6 +69,11 @@ class TriangleMINI(Element):
     -----
     The MINI triangle element is defined by four points (0-3). [1]
 
+    The geometry is interpolated by the linear shape functions only, see the attribute
+    ``geometry_points``. The bubble is an enrichment, i.e. the coefficient of its
+    shape function is an amplitude and not the value at the bubble point. The bubble
+    is scaled by the ``bubble_multiplier``.
+
     The shape functions :math:`\boldsymbol{h}` are given in terms of the coordinates
     :math:`(r,s)`.
 
@@ -102,6 +107,10 @@ class TriangleMINI(Element):
         self.cells = np.arange(len(self.points) - 1).reshape(1, -1)
         self.cell_type = "triangle"
         self.bubble_multiplier = bubble_multiplier
+
+        # the geometry is interpolated by the linear shape functions. the bubble is an
+        # enrichment, its coefficient is an amplitude and not a coordinate.
+        self.geometry_points = np.arange(3)
 
     def function(self, rs):
         "Return the shape functions at given coordinates (r, s)."

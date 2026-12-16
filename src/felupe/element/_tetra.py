@@ -70,6 +70,11 @@ class TetraMINI(Element):
     -----
     The MINI tetrahedron element is defined by five points (0-4). [1]
 
+    The geometry is interpolated by the linear shape functions only, see the attribute
+    ``geometry_points``. The bubble is an enrichment, i.e. the coefficient of its
+    shape function is an amplitude and not the value at the bubble point. The bubble
+    is scaled by the ``bubble_multiplier``.
+
     The shape functions :math:`\boldsymbol{h}` are given in terms of the coordinates
     :math:`(r,s,t)`.
 
@@ -107,6 +112,10 @@ class TetraMINI(Element):
         self.cells = np.arange(len(self.points) - 1).reshape(1, -1)
         self.cell_type = "tetra"
         self.bubble_multiplier = bubble_multiplier
+
+        # the geometry is interpolated by the linear shape functions. the bubble is an
+        # enrichment, its coefficient is an amplitude and not a coordinate.
+        self.geometry_points = np.arange(4)
 
     def function(self, rst):
         "Return the shape functions at given coordinates (r, s, t)."

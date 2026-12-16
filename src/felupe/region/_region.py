@@ -443,8 +443,17 @@ class Region:
             if region.uniform:
                 cells = cells[:1]
 
+            # the geometry is interpolated by the shape functions of the geometry
+            # points of the element, e.g. without the bubble of a MINI element
+            dhdr = region.dhdr
+            geometry_points = getattr(region.element, "geometry_points", None)
+
+            if geometry_points is not None:
+                cells = cells[:, geometry_points]
+                dhdr = dhdr[geometry_points]
+
             region.dXdr = np.einsum(
-                "caI,aJqc->IJqc", region.mesh.points[cells], region.dhdr, order="C"
+                "caI,aJqc->IJqc", region.mesh.points[cells], dhdr, order="C"
             )
 
             # determinant and inverse of dXdr

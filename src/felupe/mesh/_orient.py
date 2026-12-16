@@ -224,8 +224,18 @@ def orient_cells(mesh, return_mask=False):
         )
 
     # determinant of the geometric gradient at the quadrature points of the cells
+    # (the geometry is interpolated by the geometry points of the element, e.g.
+    # without the bubble of a MINI element)
     dhdr = np.array([element.gradient(q) for q in quadrature.points])
-    J = det(np.einsum("caI,qaJ->IJqc", points[cells], dhdr))
+    geometry_points = getattr(element, "geometry_points", None)
+
+    if geometry_points is not None:
+        dhdr = dhdr[:, geometry_points]
+        points_cells = points[cells[:, geometry_points]]
+    else:
+        points_cells = points[cells]
+
+    J = det(np.einsum("caI,qaJ->IJqc", points_cells, dhdr))
 
     reversed_cells = np.all(J < 0, axis=0)
     distorted_cells = ~reversed_cells & ~np.all(J > 0, axis=0)

@@ -371,7 +371,7 @@ def collect_volumes(points, cells, cell_type):
         raise TypeError("Cell type not implemented.")
 
     if "tetra" in cell_type:
-        number_of_vertices = 3
+        number_of_vertices = 4
 
     elif "hexahedron" in cell_type:
         number_of_vertices = 8

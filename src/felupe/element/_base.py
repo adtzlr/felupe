@@ -6,8 +6,27 @@ from ..view._backends import require_pyvista, take_screenshot
 
 
 class Element:
-    """
+    r"""
     Base-class for a finite element which provides methods for plotting.
+
+    Notes
+    -----
+    The geometry of a cell is interpolated by the shape functions of the element and
+    the coordinates of the points of the cell, i.e. the geometric gradient (Jacobian)
+    of a :class:`~felupe.Region` is evaluated by
+
+    ..  math::
+
+        \frac{\partial \boldsymbol{X}}{\partial \boldsymbol{r}} = \sum_a
+            \hat{\boldsymbol{X}}_a \otimes
+            \frac{\partial h_a}{\partial \boldsymbol{r}}
+
+    This requires interpolating shape functions, which sum up to one. An element with
+    enriched (hierarchical) shape functions, e.g. the bubble of a MINI element, may
+    define the optional attribute ``geometry_points`` with the indices of the points
+    whose shape functions interpolate the geometry. The coefficients of the other
+    shape functions are amplitudes and not coordinates, i.e. they are excluded from
+    the sum above. By default, all points are used.
 
     Examples
     --------

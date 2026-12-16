@@ -266,6 +266,10 @@ def test_region_negative_weights():
             fem.Cube(n=3).triangulate().add_midpoints_edges(),
             fem.RegionQuadraticTetraBoundary,
         ),
+        (
+            fem.Cube(n=3).triangulate().add_midpoints_volumes(),
+            fem.RegionTetraMINIBoundary,
+        ),
     ]:
         # the default quadratures have positive weights, i.e. positive areas
         region = region_class(mesh, mask=mesh.x == 1)
@@ -390,11 +394,19 @@ def test_region_boundary_reload():
             fem.Cube(n=3).triangulate().add_midpoints_edges(),
             fem.RegionQuadraticTetraBoundary,
         ),
+        (
+            fem.Cube(n=3).triangulate().add_midpoints_volumes(),
+            fem.RegionTetraMINIBoundary,
+        ),
         (fem.Rectangle(n=4), fem.RegionQuadBoundary),
         (fem.Rectangle(n=4).triangulate(), fem.RegionTriangleBoundary),
         (
             fem.Rectangle(n=4).triangulate().add_midpoints_edges(),
             fem.RegionQuadraticTriangleBoundary,
+        ),
+        (
+            fem.Rectangle(n=4).triangulate().add_midpoints_faces(),
+            fem.RegionTriangleMINIBoundary,
         ),
     ]:
         mask = mesh.points[:, 0] == 1
@@ -436,6 +448,10 @@ def test_region_boundary_reload():
             fem.Cube(n=3).triangulate().add_midpoints_edges(),
             fem.RegionQuadraticTetraBoundary,
         ),
+        (
+            fem.Cube(n=3).triangulate().add_midpoints_volumes(),
+            fem.RegionTetraMINIBoundary,
+        ),
     ]:
         region = region_class(mesh, mask=mesh.points[:, 0] == 1)
         reference = force(region)
@@ -447,6 +463,49 @@ def test_region_boundary_reload():
         region.reload()
 
         assert np.allclose(force(region), reference)
+
+
+def test_region_boundary_mini():
+    """The gradients of the boundary regions of MINI elements contain the bubble, i.e.
+    they are equal to the gradients of the regions at the points of the faces."""
+
+    for mesh, region_class, boundary_class, linear_class, quadrature in [
+        (
+            fem.Cube(n=3).triangulate().add_midpoints_volumes(),
+            fem.RegionTetraMINI,
+            fem.RegionTetraMINIBoundary,
+            fem.RegionTetraBoundary,
+            fem.TetrahedronBoundaryQuadrature(order=2),
+        ),
+        (
+            fem.Rectangle(n=3).triangulate().add_midpoints_faces(),
+            fem.RegionTriangleMINI,
+            fem.RegionTriangleMINIBoundary,
+            fem.RegionTriangleBoundary,
+            fem.TriangleBoundaryQuadrature(order=2),
+        ),
+    ]:
+        dim = mesh.dim
+        values = np.random.default_rng(0).random((mesh.npoints, dim))
+
+        # the rotated cells of the last face of each cell are the cells of the mesh
+        region = region_class(mesh, quadrature=quadrature)
+        boundary = boundary_class(mesh, only_surface=False)
+        linear = linear_class(mesh, quadrature=quadrature, only_surface=False)
+
+        grad = fem.Field(region, dim=dim, values=values).grad()
+        grad_boundary = fem.Field(boundary, dim=dim, values=values).grad()
+        grad_linear = fem.Field(linear, dim=dim, values=values).grad()
+
+        shape = (*grad.shape, dim + 1)
+        assert np.allclose(grad_boundary.reshape(shape)[..., -1], grad)
+        assert not np.allclose(grad_linear, grad_boundary)
+
+        # the bubble doesn't change the faces
+        assert np.allclose(boundary.dA, linear.dA)
+        assert np.allclose(boundary.normals, linear.normals)
+        assert boundary.mesh.cells.shape[1] == dim + 2
+        assert linear.mesh.cells.shape[1] == dim + 1
 
 
 def test_region_templates_class_attributes():
@@ -484,6 +543,8 @@ def test_region_templates_class_attributes():
         fem.RegionTetraBoundary: tetra,
         fem.RegionTriangleMINI: triangle.add_midpoints_faces(),
         fem.RegionTetraMINI: tetra.add_midpoints_volumes(),
+        fem.RegionTriangleMINIBoundary: triangle.add_midpoints_faces(),
+        fem.RegionTetraMINIBoundary: tetra.add_midpoints_volumes(),
         fem.RegionQuadraticTriangle: triangle.add_midpoints_edges(),
         fem.RegionQuadraticTriangleBoundary: triangle.add_midpoints_edges(),
         fem.RegionQuadraticTetra: tetra.add_midpoints_edges(),
@@ -529,4 +590,5 @@ if __name__ == "__main__":
     test_region_dual_no_check()
     test_container_warning()
     test_region_boundary_reload()
+    test_region_boundary_mini()
     test_region_templates_class_attributes()

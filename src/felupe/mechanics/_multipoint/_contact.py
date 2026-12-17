@@ -4,7 +4,7 @@ import numpy as np
 
 from ...view._backends import backend_of
 from ...view._shapes import Rectangle
-from .._helpers import Assemble, Results
+from .._helpers import Assemble, Results, remove_points_without_cells
 from ._assembly import _assemble_matrix, _assemble_vector, _dof
 
 
@@ -157,10 +157,7 @@ class MultiPointContact:
         if self.centerpoint < 0:
             self.centerpoint = self.mesh.npoints + self.centerpoint
 
-        if self.centerpoint in self.mesh.points_without_cells:
-            self.mesh.points_without_cells = self.mesh.points_without_cells[
-                self.mesh.points_without_cells != self.centerpoint
-            ]
+        remove_points_without_cells(self.field, self.centerpoint)
 
         self.results = Results(stress=False, elasticity=False)
         self.assemble = Assemble(vector=self._vector, matrix=self._matrix)

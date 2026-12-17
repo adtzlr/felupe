@@ -6,7 +6,7 @@ from collections import namedtuple
 import numpy as np
 from scipy.sparse import coo_matrix
 
-from .._helpers import Assemble, Results
+from .._helpers import Assemble, Results, remove_points_without_cells
 
 ContactMultipliers = namedtuple("ContactMultipliers", ["normal", "tangential"])
 
@@ -327,10 +327,7 @@ class ContactRigidBase(ABC):
         if self.centerpoint < 0:
             self.centerpoint = self.mesh.npoints + self.centerpoint
 
-        if self.centerpoint in self.mesh.points_without_cells:
-            self.mesh.points_without_cells = self.mesh.points_without_cells[
-                self.mesh.points_without_cells != self.centerpoint
-            ]
+        remove_points_without_cells(self.field, self.centerpoint)
 
         self.friction = friction
         self.items = items

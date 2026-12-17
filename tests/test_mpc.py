@@ -813,6 +813,60 @@ def test_mpc_rotation_dtype():
     assert np.isclose(r[-1, 1], 1e3 * 0.2)
 
 
+def test_mpc_points_without_cells_merged_field():
+    """The center- and the rotation-point are removed from the points without cells of
+    the top-level field container, if the multi-point constraint is created on the field
+    container of a merged body. A point load on the center-point moves the body."""
+
+    def merged():
+        # the center- and the rotation-point are appended to the mesh of the first body
+        mesh1 = fem.Cube(n=3)
+        mesh1.update(points=np.vstack([mesh1.points, [0.5, 0.5, 2.0], [0.5, 0.5, 3.0]]))
+        mesh2 = fem.Cube(a=(1, 0, 0), b=(2, 1, 1), n=3)
+
+        field1 = fem.FieldContainer([fem.Field(fem.RegionHexahedron(mesh1), dim=3)])
+        field2 = fem.FieldContainer([fem.Field(fem.RegionHexahedron(mesh2), dim=3)])
+        field = fem.field.merge([field1, field2])
+
+        # the merged points are re-ordered
+        points = field.region.mesh.points
+        center, rotation = [
+            np.flatnonzero(np.all(np.isclose(points, [0.5, 0.5, z]), axis=1))[0]
+            for z in [2.0, 3.0]
+        ]
+        top = np.flatnonzero(np.isclose(points[:, 2], 1.0) & (points[:, 0] <= 1))
+
+        return field, field1, field2, center, rotation, top
+
+    field, field1, field2, center, rotation, top = merged()
+    fem.MultiPointConstraint(field1, top, center, rotationpoint=rotation)
+
+    for mesh in [field.region.mesh, field1.region.mesh]:
+        assert center not in mesh.points_without_cells
+        assert rotation not in mesh.points_without_cells
+
+    field, field1, field2, center, rotation, top = merged()
+    mpc = fem.MultiPointContact(field1, top, center)
+
+    for mesh in [field.region.mesh, field1.region.mesh]:
+        assert center not in mesh.points_without_cells
+        assert rotation in mesh.points_without_cells
+
+    # a point load on the center-point of a multi-point constraint
+    field, field1, field2, center, rotation, top = merged()
+    umat = fem.NeoHooke(mu=1.0, bulk=5.0)
+    solids = [fem.SolidBody(umat, field1), fem.SolidBody(umat, field2)]
+    mpc = fem.MultiPointConstraint(field1, top, center)
+    load = fem.PointLoad(field, [center], values=[[0.0, 0.0, 0.01]])
+
+    points = field.region.mesh.points
+    boundaries = {"fixed": fem.Boundary(field[0], mask=np.isclose(points[:, 2], 0.0))}
+    step = fem.Step(items=[*solids, mpc, load], boundaries=boundaries)
+    fem.Job([step]).evaluate(verbose=0)
+
+    assert field[0].values[center, 2] > 0
+
+
 if __name__ == "__main__":
     test_mpc_reference()
     test_mpc()
@@ -830,3 +884,4 @@ if __name__ == "__main__":
     test_mpc_rotation_checkpoint()
     test_mpc_rotation_errors()
     test_mpc_rotation_dtype()
+    test_mpc_points_without_cells_merged_field()

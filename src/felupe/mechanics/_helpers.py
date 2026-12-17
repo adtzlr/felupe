@@ -81,6 +81,35 @@ class Results:
             self.statevars = self._statevars
 
 
+def remove_points_without_cells(field, points):
+    """Remove the given points from the points without cells of the mesh of a field
+    and of the mesh of its top-level field container, if available. This is required
+    for the points of items which are not connected to cells, e.g. the center-point of
+    a multi-point constraint or of a rigid contact.
+
+    Parameters
+    ----------
+    field : FieldContainer
+        The field container of an item. If it was merged by
+        :func:`~felupe.field.merge`, it has the attribute ``x0``, which points to the
+        top-level field container. The degrees of freedom are partitioned with the
+        top-level field container, i.e. the points must also be removed from the
+        points without cells of its mesh.
+    points : int or list of int
+        The points to be removed from the points without cells.
+    """
+
+    meshes = [field.region.mesh]
+    x0 = getattr(field, "x0", None)
+
+    if x0 is not None and x0.region.mesh is not meshes[0]:
+        meshes.append(x0.region.mesh)
+
+    for mesh in meshes:
+        keep = ~np.isin(mesh.points_without_cells, points)
+        mesh.points_without_cells = mesh.points_without_cells[keep]
+
+
 def kirchhoff_stress(P, F):
     r"""Return the Kirchhoff stress tensor for given first Piola-Kirchhoff stress and
     deformation gradient tensors.

@@ -996,6 +996,48 @@ def test_contact_cylinder_job():
     assert r[-1, 0] > 0
 
 
+def test_contact_points_without_cells_merged_field():
+    """The center-point is removed from the points without cells of the top-level field
+    container, if the contact is created on the field container of a merged body."""
+
+    # the center-point and an unused point are appended to the mesh of the first body
+    mesh1 = fem.Cube(n=3)
+    mesh1.update(points=np.vstack([mesh1.points, [0.5, 0.5, 2.0], [0.5, 0.5, 3.0]]))
+    mesh2 = fem.Cube(a=(1, 0, 0), b=(2, 1, 1), n=3)
+
+    for kwargs in [
+        dict(normal=[0, 0, 1]),
+        dict(radius=0.5, axis=[0, 1, 0]),
+    ]:
+        field1 = fem.FieldContainer([fem.Field(fem.RegionHexahedron(mesh1), dim=3)])
+        field2 = fem.FieldContainer([fem.Field(fem.RegionHexahedron(mesh2), dim=3)])
+        field = fem.field.merge([field1, field2])
+
+        # the merged points are re-ordered
+        points = field.region.mesh.points
+        center, unused = [
+            np.flatnonzero(np.all(np.isclose(points, [0.5, 0.5, z]), axis=1))[0]
+            for z in [2.0, 3.0]
+        ]
+        top = np.flatnonzero(np.isclose(points[:, 2], 1.0) & (points[:, 0] <= 1))
+
+        assert center in field.region.mesh.points_without_cells
+
+        if "normal" in kwargs:
+            fem.ContactRigidPlane(field1, top, center, **kwargs)
+        else:
+            fem.ContactRigidCylinder(field1, top, center, **kwargs)
+
+        for mesh in [field.region.mesh, field1.region.mesh]:
+            assert center not in mesh.points_without_cells
+            assert unused in mesh.points_without_cells
+
+        # the degrees of freedom of the center-point are active
+        dof0, dof1 = fem.dof.partition(field, {})
+        assert np.all(np.isin(3 * center + np.arange(3), dof1))
+        assert np.all(np.isin(3 * unused + np.arange(3), dof0))
+
+
 if __name__ == "__main__":
     test_contact_mixed()
     test_contact_isolated()
@@ -1009,6 +1051,7 @@ if __name__ == "__main__":
     test_contact_statevars()
     test_contact_multipliers()
     test_contact_multipliers_merged_field()
+    test_contact_points_without_cells_merged_field()
     test_contact_multipliers_mixed()
     test_contact_condensed_blocks()
     test_contact_multipliers_state(multiplier_update="once")

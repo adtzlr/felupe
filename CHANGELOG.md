@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Remove the center-point of the rigid contacts `ContactRigidPlane` and `ContactRigidCylinder` (and of `ContactRigidBase`), the center- and the rotation-point of `MultiPointConstraint` and the center-point of `MultiPointContact` also from the points without cells of the mesh of the top-level field container (#1372), if the item is created on the field container of a body which was merged by `field.merge()`. Before, the points were only removed from the points without cells of the mesh of the body, i.e. all degrees of freedom of the center-point were prescribed in the partition of the top-level field container (e.g. a point load on the center-point was ignored). The items must be created after the merge, because the points of the merged meshes are re-ordered.
+
 ## [12.7.0] - 2026-12-16
 
 ### Added

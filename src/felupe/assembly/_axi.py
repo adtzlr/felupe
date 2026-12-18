@@ -20,31 +20,24 @@ class _Part(NamedTuple):
 
 def _parts(field, grad):
     """Return the parts of a field in an axisymmetric integral form. The axes of the
-    function belong to the three-dimensional values or gradients of an axisymmetric
-    field (the out-of-plane component is the last one, see the notes of
-    :class:`IntegralFormAxisymmetric`). The parts are evaluated by cartesian integral
-    forms. Their results have an axis of the components of each field, which is
-    added to the given components of the field.
+    function belong to the three-dimensional gradients of an axisymmetric field (the
+    out-of-plane component is the last one, see the notes of
+    :class:`IntegralFormAxisymmetric`), or to its in-plane values. The parts are
+    evaluated by cartesian integral forms. Their results have an axis of the
+    components of each field, which is added to the given components of the field.
     """
 
-    if isinstance(field, FieldAxisymmetric):
-        n = 1 + int(grad)
+    if isinstance(field, FieldAxisymmetric) and grad:
         return [
-            # the in-plane values or gradients
-            _Part(field, grad, (slice(-1),) * n, slice(None), 0),
-            # the out-of-plane value or gradient v_r / R, i.e. the radial component
-            _Part(
-                field.scalar,
-                False,
-                (slice(-1, None),) + (-1,) * int(grad),
-                slice(1, 2),
-                1,
-            ),
+            # the in-plane gradients
+            _Part(field, grad, (slice(-1), slice(-1)), slice(None), 0),
+            # the out-of-plane gradient v_r / R, i.e. the radial component
+            _Part(field.scalar, False, (slice(-1, None), -1), slice(1, 2), 1),
         ]
 
     # all values or gradients of a field without an out-of-plane component, with an
     # additional axis for the components of a scalar field
-    axes = (slice(None),) if field.dim > 1 else (None,)
+    axes = (slice(field.dim),) if field.dim > 1 else (None,)
     return [_Part(field, grad, axes + (slice(None),) * int(grad), slice(None), 0)]
 
 
@@ -105,6 +98,10 @@ class IntegralFormAxisymmetric(IntegralFormCartesian):
         -\delta W_{int} = \int_V \boldsymbol{P} : \delta \boldsymbol{F} \ dV
             = \int_V \boldsymbol{P}_{(2D)} : \delta \boldsymbol{F}_{(2D)} \ dV
             + \int_V \frac{P_{33}}{R} : \delta u_r \ dV
+
+    The displacements are in-plane, :math:`\delta u_\varphi = 0`, i.e. the values
+    of a function without gradients are given in-plane (an out-of-plane component is
+    ignored).
 
     The differential volume is further expressed as a product of the differential
     in-plane area and the differential arc length. The arc length integral is finally

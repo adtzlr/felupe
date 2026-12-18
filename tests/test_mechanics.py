@@ -663,6 +663,31 @@ def test_solidbody_axi():
         assert np.allclose(t1, t2)
 
 
+def test_solidbody_force_axi():
+    "The in-plane values of an axisymmetric field get a zero hoop component."
+
+    mesh = fem.Rectangle(a=(0, 1), b=(1, 2), n=5)
+    region = fem.RegionQuad(mesh)
+    boundary = fem.RegionQuadBoundary(mesh, mask=mesh.points[:, 0] == 1)
+
+    # the total force of a body force (volume) and a surface load (boundary)
+    # 2π ∫ ρg R dA, with the mean radius 1.5 and the area 1 (or the length 1)
+    for r in [region, boundary]:
+        u = fem.FieldContainer([fem.FieldAxisymmetric(r, dim=2)])
+
+        for values in [[1.0, 2.0], [1.0, 2.0, 0.0]]:
+            force = fem.SolidBodyForce(u, values=values, scale=3.0)
+            f = force.assemble.vector(u).toarray().reshape(-1, 2).sum(axis=0)
+            assert np.allclose(f, 2 * np.pi * 1.5 * 3.0 * np.array([1.0, 2.0]))
+
+        # the in-plane values of the ramps (and of a mixed field container)
+        v = fem.FieldContainer([fem.FieldAxisymmetric(r, dim=2), fem.Field(r)])
+        force = fem.SolidBodyForce(v)
+        force.update([0.0, 2.0])
+        f = force.assemble.vector(v).toarray()[: v[0].values.size].reshape(-1, 2)
+        assert np.allclose(f.sum(axis=0), 2 * np.pi * 1.5 * np.array([0.0, 2.0]))
+
+
 def test_solidbody_planestrain():
     umat, u = pre_planestrain(bulk=None)
     b = fem.SolidBodyNearlyIncompressible(umat=umat, field=u, bulk=5000)
@@ -1476,6 +1501,7 @@ if __name__ == "__main__":
     test_solidbody_incompressible_volumetric_restore_revolve()
     test_solidbody_axi()
     test_solidbody_axi_incompressible()
+    test_solidbody_force_axi()
     test_solidbody_planestrain()
     test_solidbody_mixed()
     test_pressure()

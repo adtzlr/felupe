@@ -1,3 +1,3 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-__version__ = "12.7.0"
+__version__ = "12.7.1"

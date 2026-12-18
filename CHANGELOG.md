@@ -3,10 +3,12 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+## [12.7.1] - 2026-12-18
+
 ### Fixed
+- Remove the center-point of the rigid contacts `ContactRigidPlane` and `ContactRigidCylinder` (and of `ContactRigidBase`), the center- and the rotation-point of `MultiPointConstraint` and the center-point of `MultiPointContact` also from the points without cells of the mesh of the top-level field container (#1372), if the item is created on the field container of a body which was merged by `field.merge()`. Before, the points were only removed from the points without cells of the mesh of the body, i.e. all degrees of freedom of the center-point were prescribed in the partition of the top-level field container (e.g. a point load on the center-point was ignored). The items must be created after the merge, because the points of the merged meshes are re-ordered.
 - Fix `SolidBodyForce` for axisymmetric fields (#1374), which failed to assemble its in-plane values, e.g. `values=[gx, gr]`. The values of an axisymmetric integral form without gradients are in-plane now, because the displacements have no out-of-plane component (an out-of-plane component of the function is ignored). Before, the out-of-plane component was divided by the radius and added to the radial component, i.e. three components were required. The mass matrix of an axisymmetric field doesn't pad its identity anymore.
 - Fix the docstring of `SolidBodyForce` (#1375): its field container is created on a region, like the solid body (before, a boundary region was given). On a field container of a boundary region, the values are a surface load per undeformed area, i.e. a dead load whose total force doesn't change with the deformation, which is documented in the notes now.
-- Remove the center-point of the rigid contacts `ContactRigidPlane` and `ContactRigidCylinder` (and of `ContactRigidBase`), the center- and the rotation-point of `MultiPointConstraint` and the center-point of `MultiPointContact` also from the points without cells of the mesh of the top-level field container (#1372), if the item is created on the field container of a body which was merged by `field.merge()`. Before, the points were only removed from the points without cells of the mesh of the body, i.e. all degrees of freedom of the center-point were prescribed in the partition of the top-level field container (e.g. a point load on the center-point was ignored). The items must be created after the merge, because the points of the merged meshes are re-ordered.
 
 ## [12.7.0] - 2026-12-16
 

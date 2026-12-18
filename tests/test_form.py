@@ -164,7 +164,7 @@ def test_axi_reference():
     a, q, c = h.shape
 
     def basis(field, grad):
-        "Basis (a, i, k, [L], q, c): the values (v_x, v_r, v_r / R) or the gradients."
+        "Basis (a, i, k, [L], q, c): the values (v_x, v_r, 0) or the gradients."
         if field.dim == 1:
             return (dhdX if grad else h)[:, None]
 
@@ -182,8 +182,6 @@ def test_axi_reference():
             b = np.zeros((a, field.dim, dim, q, c))
             for i in range(field.dim):
                 b[:, i, i] = h
-            if axisymmetric:
-                b[:, 1, 2] = h / R
 
         return b
 

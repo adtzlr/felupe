@@ -9,12 +9,13 @@ from ._update import UpdateItem
 
 
 class SolidBodyForce:
-    r"""A body force on a solid body.
+    r"""A body force on a solid body, or a surface load on a boundary.
 
     Parameters
     ----------
     field : FieldContainer
-        A field container with fields created on a boundary region.
+        A field container with fields created on a region, or on a boundary region for
+        a surface load.
     values : ndarray or None, optional
         The prescribed values (e.g. gravity :math:`\boldsymbol{g}`). Default is None. If
         None, the values are set to zero (the dimension is derived from the first field
@@ -29,6 +30,15 @@ class SolidBodyForce:
 
         \delta W_{ext} = \int_V
             \delta \boldsymbol{u} \cdot \rho \boldsymbol{g} \ dV
+
+    On a field of a boundary region, the values are a surface load
+    :math:`\boldsymbol{t}` per undeformed area (a dead load, its total force is
+    :math:`\boldsymbol{t} A`).
+
+    ..  math::
+
+        \delta W_{ext} = \int_{\partial V}
+            \delta \boldsymbol{u} \cdot \boldsymbol{t} \ dA
 
     Examples
     --------

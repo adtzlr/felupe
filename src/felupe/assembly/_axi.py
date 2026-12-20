@@ -167,6 +167,10 @@ class IntegralFormAxisymmetric(IntegralFormCartesian):
         R = v.radius
         self.dV = 2 * np.pi * R * dV
 
+        # the differential in-plane area 2 pi dA, i.e. the differential volume without
+        # the radius: (f / R) * 2 pi R dA = f * 2 pi dA
+        self.dV_0 = 2 * np.pi * dV
+
         if v.dim == 1:
             self.is_scalar = True
             self._init_scalar(fun, v, self.dV, u=u, grad_v=grad_v, grad_u=grad_u)
@@ -221,15 +225,23 @@ class IntegralFormAxisymmetric(IntegralFormCartesian):
                         trial.components,
                     )
 
-                # the out-of-plane parts are divided by the radius, i.e. v_r / R
-                if out_of_plane > 0:
-                    f = f / R**out_of_plane
+                # the out-of-plane parts are divided by the radius, i.e. v_r / R. For a
+                # single out-of-plane part the radius is cancelled: the out-of-plane
+                # part is integrated with 2 pi dA (this is finite on the axis, R = 0).
+                if out_of_plane == 1:
+                    dV_part = self.dV_0
+                else:
+                    dV_part = dV
+                    if out_of_plane > 1:
+                        f = f / R**out_of_plane
 
                 if trial is None:
-                    form = IntegralFormCartesian(f, test.field, dV, grad_v=test.grad)
+                    form = IntegralFormCartesian(
+                        f, test.field, dV_part, grad_v=test.grad
+                    )
                 else:
                     form = IntegralFormCartesian(
-                        f, test.field, dV, trial.field, test.grad, trial.grad
+                        f, test.field, dV_part, trial.field, test.grad, trial.grad
                     )
 
                 self.forms.append(form)

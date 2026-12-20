@@ -226,6 +226,31 @@ def test_axi_reference():
     assert np.allclose(matrix, matrix.T)
 
 
+def test_axi_axis():
+    """The out-of-plane part of an axisymmetric linear form is integrated with 2 pi dA,
+    i.e. the radius is cancelled and the form is finite on the axis (R = 0)."""
+
+    rng = np.random.default_rng(1234)
+    mesh = fem.Rectangle(n=4)
+    boundary = fem.RegionQuadBoundary(mesh, mask=mesh.points[:, 1] == 0, ensure_3d=True)
+    u = fem.FieldAxisymmetric(boundary, dim=2)
+    q, c = u.radius.shape
+
+    fun = rng.standard_normal((3, 3, q, c))
+    values = fem.assembly.IntegralFormAxisymmetric(
+        fun, u, boundary.dV, grad_v=True
+    ).integrate()
+
+    # the in-plane part vanishes on the axis (2 pi R dA = 0) and the out-of-plane part
+    # (f / R) * 2 pi R dA is integrated with 2 pi dA
+    h = boundary.h[..., 0]
+    expected = 2 * np.pi * np.einsum("aq,qc,qc->ac", h, fun[-1, -1], boundary.dV)
+
+    assert np.isfinite(values).all()
+    assert np.allclose(values[:, 0, :], 0.0)
+    assert np.allclose(values[:, 1, :], expected)
+
+
 def test_linearform():
     r, u, p, P, A = pre()
 
@@ -650,5 +675,6 @@ if __name__ == "__main__":
     test_single_block()
     test_bilinearform_lazy_indices()
     test_axi()
+    test_axi_axis()
     test_axi_reference()
     test_mixed()

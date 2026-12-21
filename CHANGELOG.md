@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Fixed
+- Fix `nan` values of axisymmetric integral forms on boundary regions on the axis of symmetry (#1377), e.g. of `SolidBodyPressure`. The circumferential gradient `u_r / R` of `FieldAxisymmetric` is evaluated as its limit `du_r / dR` on the axis (`R = 0`). The `A_33,33 / R` block of a volume region with quadrature points on the axis remains `nan`.
+
 ## [12.7.1] - 2026-12-18
 
 ### Fixed

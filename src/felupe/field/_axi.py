@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import numpy as np
+
 from ._base import Field
 from ._embed import embed, in_plane
 
@@ -94,6 +96,10 @@ class FieldAxisymmetric(Field):
                     \boldsymbol{0}^T & \frac{u_r}{R}
                 \end{bmatrix}
 
+        On the axis of symmetry (:math:`R = 0`), where :math:`u_r / R` is not defined,
+        the circumferential gradient is evaluated as its limit
+        :math:`\partial u_r / \partial R`, which requires :math:`u_r = 0` on the axis.
+
         Arguments
         ---------
         sym : bool, optional
@@ -127,7 +133,11 @@ class FieldAxisymmetric(Field):
         g = embed(g, out, axes)
 
         if self.dim > 1:
-            # set dudX_33 = u_r / R
-            g[-1, -1] = self.interpolate(dtype=dtype, order=order)[1] / self.radius
+            # set dudX_33 = u_r / R, which is du_r / dR on the axis (R = 0)
+            u_r = self.interpolate(dtype=dtype, order=order)[1]
+            dudX_33 = np.zeros_like(self.radius)
+            np.divide(u_r, self.radius, out=dudX_33, where=self.radius != 0)
+            np.copyto(dudX_33, g[1, 1], where=self.radius == 0)
+            g[-1, -1] = dudX_33
 
         return g

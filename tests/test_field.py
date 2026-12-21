@@ -105,6 +105,34 @@ def test_axi():
     u.extract(grad=True, add_identity=False)
 
 
+def test_axi_grad_on_axis():
+    "The circumferential gradient of an axisymmetric field is finite on the axis."
+
+    mesh = fem.Rectangle(n=3)
+    boundary = fem.RegionQuadBoundary(mesh, mask=mesh.points[:, 1] == 0, ensure_3d=True)
+    u = fem.FieldAxisymmetric(boundary, dim=2)
+
+    # the circumferential entry u_r / R is evaluated as its limit du_r / dR (zero for
+    # a zero-valued field) at the quadrature points on the axis (R = 0)
+    grad = u.grad()
+
+    assert np.isfinite(grad).all()
+    assert np.allclose(grad[-1, -1], 0.0)
+
+
+def test_axi_grad_negative_radius():
+    "The circumferential gradient u_r / R is evaluated for negative R, not zeroed."
+
+    mesh = fem.Rectangle(a=(0.0, -1.0), b=(1.0, 1.0), n=3)
+    region = fem.Region(mesh, fem.Quad(), fem.GaussLegendre(1, 2))
+    u = fem.FieldAxisymmetric(region, dim=2)
+    u.values[:, 1] = 0.5 * mesh.points[:, 1]  # u_r = 0.5 * R  ->  du_r / dR = 0.5
+
+    grad = u.grad()
+    radius = u.radius
+    assert np.allclose(grad[-1, -1][radius < 0], 0.5)
+
+
 def test_mixed_lagrange():
     order = 4
 
@@ -950,6 +978,7 @@ def test_planestrain_axi_out():
 
 if __name__ == "__main__":
     test_axi()
+    test_axi_grad_on_axis()
     test_3d()
     test_3d_mixed()
     test_mixed_lagrange()

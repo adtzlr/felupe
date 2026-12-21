@@ -688,6 +688,23 @@ def test_solidbody_force_axi():
         assert np.allclose(f.sum(axis=0), 2 * np.pi * 1.5 * np.array([0.0, 2.0]))
 
 
+def test_pressure_axi_on_axis():
+    "A pressure on a boundary region on the axis has a zero force."
+
+    mesh = fem.Rectangle(n=4)
+    boundary = fem.RegionQuadBoundary(mesh, mask=mesh.points[:, 1] == 0, ensure_3d=True)
+    u = fem.FieldContainer([fem.FieldAxisymmetric(boundary, dim=2)])
+
+    pressure = fem.SolidBodyPressure(u, pressure=1.0)
+
+    # the surface of revolution of a boundary region on the axis has no area
+    force = pressure.assemble.vector().toarray().reshape(-1, 2)
+
+    assert np.isfinite(force).all()
+    assert np.allclose(force, 0.0)
+    assert np.isfinite(pressure.assemble.matrix().toarray()).all()
+
+
 def test_solidbody_planestrain():
     umat, u = pre_planestrain(bulk=None)
     b = fem.SolidBodyNearlyIncompressible(umat=umat, field=u, bulk=5000)
@@ -1502,6 +1519,7 @@ if __name__ == "__main__":
     test_solidbody_axi()
     test_solidbody_axi_incompressible()
     test_solidbody_force_axi()
+    test_pressure_axi_on_axis()
     test_solidbody_planestrain()
     test_solidbody_mixed()
     test_pressure()

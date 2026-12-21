@@ -111,13 +111,15 @@ def test_axi_grad_on_axis():
     mesh = fem.Rectangle(n=3)
     boundary = fem.RegionQuadBoundary(mesh, mask=mesh.points[:, 1] == 0, ensure_3d=True)
     u = fem.FieldAxisymmetric(boundary, dim=2)
+    u.values[:, 1] = 0.5 * mesh.points[:, 1]  # u_r = 0.5 R
 
-    # the circumferential entry u_r / R is evaluated as its limit du_r / dR (zero for
-    # a zero-valued field) at the quadrature points on the axis (R = 0)
+    # the circumferential entry u_r / R is evaluated as its limit du_r / dR at the
+    # quadrature points on the axis (R = 0)
     grad = u.grad()
 
+    assert np.allclose(u.radius, 0.0)
     assert np.isfinite(grad).all()
-    assert np.allclose(grad[-1, -1], 0.0)
+    assert np.allclose(grad[-1, -1], 0.5)
 
 
 def test_axi_grad_negative_radius():

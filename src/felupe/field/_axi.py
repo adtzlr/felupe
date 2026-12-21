@@ -98,7 +98,7 @@ class FieldAxisymmetric(Field):
 
         On the axis of symmetry (:math:`R = 0`), where :math:`u_r / R` is not defined,
         the circumferential gradient is evaluated as its limit
-        :math:`\partial u_r / \partial R`.
+        :math:`\partial u_r / \partial R`, which requires :math:`u_r = 0` on the axis.
 
         Arguments
         ---------
@@ -136,7 +136,7 @@ class FieldAxisymmetric(Field):
             # set dudX_33 = u_r / R, which is du_r / dR on the axis (R = 0)
             u_r = self.interpolate(dtype=dtype, order=order)[1]
             dudX_33 = np.zeros_like(self.radius)
-            np.divide(u_r, self.radius, out=dudX_33, where=self.radius > 0)
+            np.divide(u_r, self.radius, out=dudX_33, where=self.radius != 0)
             np.copyto(dudX_33, g[1, 1], where=self.radius == 0)
             g[-1, -1] = dudX_33
 

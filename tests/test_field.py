@@ -123,16 +123,12 @@ def test_axi_grad_on_axis():
 
 
 def test_axi_grad_negative_radius():
-    "The circumferential gradient u_r / R is evaluated for negative R, not zeroed."
+    "A mesh which straddles the axis is rejected, #1381."
 
     mesh = fem.Rectangle(a=(0.0, -1.0), b=(1.0, 1.0), n=3)
     region = fem.Region(mesh, fem.Quad(), fem.GaussLegendre(1, 2))
-    u = fem.FieldAxisymmetric(region, dim=2)
-    u.values[:, 1] = 0.5 * mesh.points[:, 1]  # u_r = 0.5 * R  ->  du_r / dR = 0.5
-
-    grad = u.grad()
-    radius = u.radius
-    assert np.allclose(grad[-1, -1][radius < 0], 0.5)
+    with pytest.raises(ValueError):
+        fem.FieldAxisymmetric(region, dim=2)
 
 
 def test_mixed_lagrange():
@@ -978,6 +974,33 @@ def test_planestrain_axi_out():
         assert solid.results.kinematics[0] is F
 
 
+def test_axi_negative_radius():
+    "A mesh with negative radial coordinates is rejected, #1381."
+
+    # the radial coordinates of the cells decide, not the mesh extent
+    mesh = fem.Rectangle(a=(0.0, -2.0), b=(1.0, -1.0), n=3)
+    with pytest.raises(ValueError):
+        fem.FieldAxisymmetric(fem.RegionQuad(mesh), dim=2)
+
+    # mirroring the mesh at the axis makes it valid, which the message suggests
+    mirrored = mesh.mirror(normal=[0, 1])
+    assert mirrored.points[:, 1].min() == 1.0
+    fem.FieldAxisymmetric(fem.RegionQuad(mirrored), dim=2)
+
+    # a point on the axis may be at -1e-17 after a transformation
+    on_axis = fem.Rectangle(a=(0.0, 0.0), b=(1.0, 1.0), n=3)
+    on_axis.points = on_axis.points.copy()
+    on_axis.points[on_axis.points[:, 1] == 0.0, 1] = -1e-17
+    fem.FieldAxisymmetric(fem.RegionQuad(on_axis), dim=2)
+
+    # a point which no cell uses is ignored
+    valid = fem.Rectangle(a=(0.0, 1.0), b=(1.0, 2.0), n=3)
+    with_unused = fem.Mesh(
+        np.vstack([valid.points, [[0.0, -5.0]]]), valid.cells, valid.cell_type
+    )
+    fem.FieldAxisymmetric(fem.RegionQuad(with_unused), dim=2)
+
+
 if __name__ == "__main__":
     test_axi()
     test_axi_grad_on_axis()
@@ -1002,3 +1025,4 @@ if __name__ == "__main__":
     test_container_checkpoint_x0()
     test_container_checkpoint_shared_mesh()
     test_planestrain_axi_out()
+    test_axi_negative_radius()

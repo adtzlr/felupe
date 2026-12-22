@@ -36,6 +36,26 @@ def test_import_scipy_lazy():
         assert not imported, f"import felupe imports {package}"
 
 
+def test_import_without_tensortrax():
+    """All names of the top-level namespace are importable without tensortrax, e.g.
+    ``constitutive_material`` which doesn't depend on tensortrax (#1383, #1384)."""
+
+    code = "\n".join(
+        [
+            "import sys",
+            "sys.modules['tensortrax'] = None",
+            "import felupe",
+            "assert not hasattr(felupe, 'MaterialAD')",
+            "assert hasattr(felupe, 'constitutive_material')",
+            "missing = [name for name in felupe.__all__ if not hasattr(felupe, name)]",
+            "assert not missing, missing",
+            "from felupe import *",
+        ]
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
 if __name__ == "__main__":
     test_import()
     test_import_scipy_lazy()
+    test_import_without_tensortrax()

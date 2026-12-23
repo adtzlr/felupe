@@ -987,10 +987,17 @@ def test_axi_negative_radius():
     assert mirrored.points[:, 1].min() == 1.0
     fem.FieldAxisymmetric(fem.RegionQuad(mirrored), dim=2)
 
-    # a point on the axis may be at -1e-17 after a transformation
+    # a point on the axis at -1e-17 after a transformation is rejected as well,
+    # and the fix which the message suggests makes the mesh valid
     on_axis = fem.Rectangle(a=(0.0, 0.0), b=(1.0, 1.0), n=3)
     on_axis.points = on_axis.points.copy()
     on_axis.points[on_axis.points[:, 1] == 0.0, 1] = -1e-17
+    with pytest.raises(ValueError):
+        fem.FieldAxisymmetric(fem.RegionQuad(on_axis), dim=2)
+
+    assert np.allclose(on_axis.y[on_axis.y < 0], 0)
+    on_axis.y[on_axis.y < 0] = 0
+    assert on_axis.y.min() == 0.0
     fem.FieldAxisymmetric(fem.RegionQuad(on_axis), dim=2)
 
     # a point which no cell uses is ignored

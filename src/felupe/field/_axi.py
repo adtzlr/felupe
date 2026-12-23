@@ -63,6 +63,22 @@ class FieldAxisymmetric(Field):
 
     def __init__(self, region, dim=1, values=0.0, dtype=None):
 
+        # the radial coordinates of the points which are used by the cells
+        radius = region.mesh.points[np.unique(region.mesh.cells), 1]
+
+        if np.any(radius < 0):
+            raise ValueError(
+                "Negative radial coordinates are not supported by "
+                f"FieldAxisymmetric, the smallest one is {radius.min()}. The "
+                "radial direction is the second component of the points. Mirror "
+                "the mesh at the axis of rotation, e.g. by "
+                "``mesh = mesh.mirror(normal=[0, 1])``. If the negative values "
+                "are round-off from a mesh transformation, move them onto the "
+                "axis of rotation, but only after checking that they are zero, "
+                "e.g. by ``assert np.allclose(mesh.y[mesh.y < 0], 0)`` followed "
+                "by ``mesh.y[mesh.y < 0] = 0``."
+            )
+
         # init base Field
         super().__init__(region, dim=dim, values=values, dtype=dtype)
 

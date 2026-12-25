@@ -4,6 +4,7 @@ All notable changes to this project, starting from the latest release, will be d
 ## [Unreleased]
 
 ### Fixed
+- Fix `default_atol()` for mixed fields (`FieldsMixed`) and larger meshes in single precision with tight tolerances (#1305). Replace the global dilatation term `|K (X - X_bar)|` with a local pairwise coupling-distance root-sum-square over displacement degrees of freedom (dual-field rows receive their estimate from the unknowns term), which does not vanish on isochoric parts or cancel in the interior while preserving translation and unit invariance.
 - Fix `nan` values of axisymmetric integral forms on boundary regions on the axis of symmetry (#1377), e.g. of `SolidBodyPressure`. The circumferential gradient `u_r / R` of `FieldAxisymmetric` is evaluated as its limit `du_r / dR` on the axis (`R = 0`). The `A_33,33 / R` block of a volume region with quadrature points on the axis remains `nan`.
 - Import `constitutive_material` into the top-level namespace also if `tensortrax` is not installed (#1383, #1384). Before, `felupe.constitutive_material` was only available with `tensortrax`, because it was imported together with the optional `tensortrax` materials, although it doesn't depend on `tensortrax`. Remove `Basis` from the top-level `__all__` (#1384), which was never imported into the top-level namespace, i.e. `from felupe import *` raised an `AttributeError`. `Basis` is available as `felupe.assembly.expression.Basis`.
 

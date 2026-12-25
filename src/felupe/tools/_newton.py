@@ -8,7 +8,7 @@ from scipy.sparse import csr_matrix, issparse
 
 from .. import solve as fesolve
 from ..assembly import IntegralForm
-from ..field import FieldContainer
+from ..field import FieldContainer, FieldDual
 from ..field._container import shared_geometry_memo
 from ..math import norm
 from ._event_dispatcher import Context, EventDispatcher
@@ -658,30 +658,63 @@ def default_tol(A, b, x=None):
     return float(np.sqrt(_epsilon(A, b, x)))
 
 
-def _coordinates(x):
-    """Return the coordinates of the points of the meshes, relative to the centroids of
-    the points of the meshes, for the fields with as many components as the dimension
-    of their meshes, e.g. of displacements, and zeros for the other fields, in the order
-    of the degrees of freedom (or None for an array). The relative coordinates don't
-    depend on the location of the meshes."""
+_DEFAULT_ATOL_CHUNK_ROWS = 4096
+
+
+def _points(x):
+    """Return the coordinates of the point of each degree of freedom and a boolean mask
+    for fields whose values have the same shape as their mesh points (e.g.
+    displacements), in the order of the degrees of freedom, or ``None`` for an array or
+    when no field has such points. Lower-dimensional displacement fields are padded with
+    zeros so mixed-dimension containers preserve exact distances."""
 
     fields = getattr(x, "fields", None)
 
     if fields is None:
         return None
 
-    coordinates = []
+    parts = []
+    valid = []
 
     for field in fields:
         mesh = getattr(getattr(field, "region", None), "mesh", None)
         points = getattr(mesh, "points", None)
+        val_shape = np.shape(field.values)
+        n_dofs = int(np.size(field.values))
 
-        if points is not None and np.shape(points) == np.shape(field.values):
-            coordinates.append(np.ravel(points - np.mean(points, axis=0)))
+        if (
+            not isinstance(field, FieldDual)
+            and points is not None
+            and np.ndim(points) == 2
+            and np.shape(points) == val_shape
+            and n_dofs > 0
+        ):
+            pts = np.asarray(points, dtype=np.float64)
+            finite = np.isfinite(pts).all(axis=1)
+            if not np.all(finite):
+                pts = np.where(finite[:, None], pts, 0.0)
+                valid.append(np.repeat(finite, pts.shape[1]))
+            else:
+                valid.append(np.ones(n_dofs, dtype=bool))
+            parts.append(np.repeat(pts, pts.shape[1], axis=0))
         else:
-            coordinates.append(np.zeros(np.size(field.values)))
+            parts.append(np.zeros((n_dofs, 0), dtype=np.float64))
+            valid.append(np.zeros(n_dofs, dtype=bool))
 
-    return np.concatenate(coordinates)
+    if not parts:
+        return None
+
+    dim = max(part.shape[1] for part in parts)
+    if dim == 0:
+        return None
+
+    padded = [
+        np.pad(part, ((0, 0), (0, dim - part.shape[1])), constant_values=0.0)
+        if part.shape[1] < dim
+        else part
+        for part in parts
+    ]
+    return np.concatenate(padded, axis=0), np.concatenate(valid)
 
 
 def default_atol(A, b, x, dof1=None, factor=1.0):
@@ -718,40 +751,40 @@ def default_atol(A, b, x, dof1=None, factor=1.0):
     -----
     The objective function, e.g. the internal forces of a solid body, is a sum of many
     contributions, which cancel each other out in a state of equilibrium. Its round-off
-    errors are estimated by two sources. First, the unknowns are represented with a
-    relative precision of the machine epsilon :math:`\varepsilon_x`, e.g. a rigid body
-    motion. These round-off errors are random, i.e. the round-off errors of the
-    objective function, e.g. of the gradients of the unknowns, are estimated by the
-    root-sum-square of the products of the Jacobian and the unknowns of each row.
-    Second, the deformation gradient
+    errors are estimated by two sources combined by root-sum-square. First, the unknowns
+    are represented with a relative precision of the machine epsilon
+    :math:`\varepsilon_x`, e.g. a rigid body motion. These round-off errors are random,
+    i.e. the round-off errors of the objective function, e.g. of the gradients of the
+    unknowns, are estimated by the root-sum-square of the products of the Jacobian and
+    the unknowns of each row. Second, the deformation gradient
     :math:`\boldsymbol{F} = \boldsymbol{1} + \partial \boldsymbol{u} / \partial
     \boldsymbol{X}` is represented with an absolute precision of
-    :math:`\varepsilon_K\ \boldsymbol{1}`, also in a force-free state. These round-off
-    errors are estimated by the product of the Jacobian and the coordinates
-    :math:`\boldsymbol{X}` of the points of the meshes relative to their centroids
-    :math:`\bar{\boldsymbol{X}}`, which are the forces of a deformation gradient of
-    :math:`\boldsymbol{F} = \boldsymbol{1} + \boldsymbol{1}`.
+    :math:`\varepsilon_K\ \boldsymbol{1}`, also in a force-free state. Each coupling
+    :math:`K_{ij}` between two displacement degrees of freedom at points
+    :math:`\boldsymbol{X}_i` and :math:`\boldsymbol{X}_j` contributes
+    :math:`\varepsilon_K |K_{ij}| |\boldsymbol{X}_i - \boldsymbol{X}_j|` to the
+    root-sum-square of row :math:`i`.
 
     ..  math::
 
         \text{atol} = c\ \left|\left| \left(
-            \varepsilon_x \sqrt{(\boldsymbol{K} \circ \boldsymbol{K})\
-            (\boldsymbol{x} \circ \boldsymbol{x})}
-            + \varepsilon_K\ |\boldsymbol{K}\ (\boldsymbol{X} - \bar{\boldsymbol{X}})|
+            \sqrt{
+                \varepsilon_x^2\ (\boldsymbol{K} \circ \boldsymbol{K})\
+                (\boldsymbol{x} \circ \boldsymbol{x})
+                + \varepsilon_K^2\ \sum_j K_{ij}^2\
+                |\boldsymbol{X}_i - \boldsymbol{X}_j|^2
+            }
             \right)_1 \right|\right|
 
-    The coordinates are only taken for the fields with as many components as the
-    dimension of their meshes, e.g. for displacements, and they are zero for other
-    fields and for unknowns which are given as array. For items which are invariant to
-    a rigid body translation, e.g. a solid body or a contact, the product of the
-    Jacobian and a rigid body translation is zero, i.e. only the differences of the
-    coordinates are relevant. Items which resist a rigid body translation, e.g. a
-    :class:`~felupe.CartesianConstraint`, would depend on the location of the meshes.
-    Hence, the coordinates relative to the centroids of the points of the meshes are
-    used, i.e. the absolute tolerance doesn't depend on the location of the meshes. Each
-    row of the products has the unit of the objective function, also for mixed field
-    formulations. Unlike a fixed absolute tolerance, this estimate is invariant to the
-    units of the model.
+    The point coordinates are only taken for fields with as many components as the
+    dimension of their meshes, e.g. for displacements; couplings involving other fields
+    or unknowns given as an array contribute zero to the second term. Because the second
+    term depends only on pairwise coordinate differences
+    :math:`\boldsymbol{X}_i - \boldsymbol{X}_j`, it is local (does not cancel in the
+    interior of a mesh or vanish for isochoric parts of mixed-field formulations) and
+    invariant to rigid body translations of the meshes. Each row has the unit of the
+    objective function, also for mixed field formulations, so unlike a fixed absolute
+    tolerance this estimate is invariant to the units of the model.
 
     The machine epsilon :math:`\varepsilon_x` is the one of the lowest precision of the
     Jacobian, of the objective function and of the unknowns and :math:`\varepsilon_K` is
@@ -764,13 +797,10 @@ def default_atol(A, b, x, dof1=None, factor=1.0):
     returns its Jacobian in double precision for an objective function in single
     precision.
 
-    The safety factor is :math:`c=1`. E.g., for models of nearly incompressible rubber
-    and steel (also with plasticity) in single precision, the estimate is about 3 to 13
-    times the round-off errors of the objective function at the converged solution
-    (with the round-off errors of the unknowns). The sums of the absolute values of the
-    products of the Jacobian and the unknowns, :math:`|\boldsymbol{K}|\
-    |\boldsymbol{x}|`, instead of the root-sum-square, would overestimate the random
-    round-off errors of the unknowns.
+    The safety factor is :math:`c=1`. The sums of the absolute values of the products of
+    the Jacobian and the unknowns, :math:`|\boldsymbol{K}|\ |\boldsymbol{x}|`, instead
+    of the root-sum-square, would overestimate the random round-off errors of the
+    unknowns.
 
     If the Jacobian is not a matrix whose number of columns is the number of the
     unknowns, e.g. for the batched Jacobians of local problems at the quadrature points
@@ -782,6 +812,12 @@ def default_atol(A, b, x, dof1=None, factor=1.0):
 
     if dof1 is None:
         dof1 = slice(None)
+
+    if issparse(A):
+        A = A.tocsr()
+        if not A.has_canonical_format:
+            A = A.copy()
+            A.sum_duplicates()
 
     try:
         absA = abs(A)
@@ -798,7 +834,12 @@ def default_atol(A, b, x, dof1=None, factor=1.0):
     if len(shape) != 2 or shape[1] != values.size:
         # e.g. batched Jacobians of local problems at the quadrature points, which
         # are solved by `math.solve_2d()`: an upper bound by the norms
-        bound = np.linalg.norm(np.asarray(absA)) * np.linalg.norm(values)
+        normA = (
+            np.linalg.norm(absA.data.astype(np.float64, copy=False))
+            if issparse(absA)
+            else np.linalg.norm(np.asarray(absA))
+        )
+        bound = normA * np.linalg.norm(values)
         return float(factor * eps_x * bound)
 
     # random round-off errors of the unknowns, e.g. of a rigid body motion, and of their
@@ -808,16 +849,67 @@ def default_atol(A, b, x, dof1=None, factor=1.0):
     data = squares.data if issparse(squares) else squares
     np.square(data, out=data)
 
-    products = squares @ np.square(values.astype(np.float64, copy=False))
-    estimate = eps_x * np.sqrt(np.ravel(np.asarray(products)))
+    first = np.ravel(
+        np.asarray(squares @ np.square(np.abs(values).astype(np.float64, copy=False)))
+    )
 
     # round-off errors of the deformation gradient F = 1 + du/dX, which is evaluated
-    # in the lowest precision of the Jacobian and the objective function
-    coordinates = _coordinates(x)
+    # in the lowest precision of the Jacobian and the objective function: every coupling
+    # of two displacement points weighted by their distance, combined by root-sum-square
+    point_info = _points(x)
 
-    if coordinates is not None:
-        forces = np.ravel(np.asarray(A @ coordinates))
-        estimate = estimate + eps_K * np.abs(forces)
+    if (
+        point_info is not None
+        and len(shape) == 2
+        and shape[0] == shape[1] == values.size
+    ):
+        points, valid = point_info
+        second = np.zeros(shape[0], dtype=np.float64)
+
+        if issparse(squares):
+            indptr = squares.indptr
+            indices = squares.indices
+            sdata = squares.data
+            # for sparse matrices, process in row chunks to bound pairwise-distance
+            # temporary allocations on large meshes
+            chunk_rows = _DEFAULT_ATOL_CHUNK_ROWS
+            for r0 in range(0, shape[0], chunk_rows):
+                r1 = min(r0 + chunk_rows, shape[0])
+                p0, p1 = int(indptr[r0]), int(indptr[r1])
+                if p0 == p1:
+                    continue
+                counts = np.diff(indptr[r0 : r1 + 1])
+                row = np.repeat(np.arange(r0, r1, dtype=np.intp), counts)
+                col = indices[p0:p1]
+                mask = valid[row] & valid[col] & (row != col)
+                if not np.any(mask):
+                    continue
+                row = row[mask]
+                col = col[mask]
+                k2 = sdata[p0:p1][mask]
+                d2 = np.zeros(row.size, dtype=np.float64)
+                for axis in range(points.shape[1]):
+                    diff = points[row, axis] - points[col, axis]
+                    d2 += diff * diff
+                second[r0:r1] = np.bincount(
+                    row - r0, weights=k2 * d2, minlength=r1 - r0
+                )
+        else:
+            row, col = np.nonzero(squares)
+            mask = valid[row] & valid[col] & (row != col)
+            if np.any(mask):
+                row = row[mask]
+                col = col[mask]
+                k2 = squares[row, col]
+                d2 = np.zeros(row.size, dtype=np.float64)
+                for axis in range(points.shape[1]):
+                    diff = points[row, axis] - points[col, axis]
+                    d2 += diff * diff
+                second = np.bincount(row, weights=k2 * d2, minlength=shape[0])
+
+        estimate = np.hypot(eps_x * np.sqrt(first), eps_K * np.sqrt(second))
+    else:
+        estimate = eps_x * np.sqrt(first)
 
     return float(factor * np.linalg.norm(estimate[dof1]))
 

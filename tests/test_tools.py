@@ -437,17 +437,307 @@ def test_newton_default_atol():
         f = solid.assemble.vector().toarray()[:, 0]
         dof1 = loadcase["dof1"]
 
-        points = region.mesh.points
-        X = (points - points.mean(axis=0)).ravel()
-        expected = eps * np.linalg.norm((K @ X)[dof1])
+        points = np.repeat(region.mesh.points, region.mesh.dim, axis=0)
+        Kcoo = K.tocoo()
+        d2 = np.sum((points[Kcoo.row] - points[Kcoo.col]) ** 2, axis=1)
+        second = np.bincount(
+            Kcoo.row, weights=(Kcoo.data.astype(float) ** 2) * d2, minlength=K.shape[0]
+        )
+        expected = eps * np.linalg.norm(np.sqrt(second)[dof1])
         assert expected > 0
         assert np.isclose(default_atol(K, f, field, dof1=dof1), expected)
+        # dense Jacobian matches sparse Jacobian on FieldContainer
+        assert np.isclose(default_atol(K.toarray(), f, field, dof1=dof1), expected)
 
         # the lowest precision of the Jacobian and of the objective function, e.g. of a
         # material which returns its Jacobian in double precision
         f32 = f.astype(np.float32)
-        expected = eps32 * np.linalg.norm((K @ X)[dof1])
+        expected = eps32 * np.linalg.norm(np.sqrt(second)[dof1])
         assert np.isclose(default_atol(K, f32, field, dof1=dof1), expected)
+
+
+def test_newton_default_atol_edge_cases(monkeypatch):
+    """Analytic 2-point check and edge cases for default_atol: duplicates, non-mutation,
+    CSR row chunking, merged 2D+3D, non-finite points, vector FieldDual, large float32
+    entries, dense/sparse rectangular Jacobians, unit scaling, and translation
+    invariance."""
+
+    from scipy.sparse import block_diag, coo_matrix, csr_array, csr_matrix
+
+    import felupe.tools._newton as newton_mod
+    from felupe.tools._newton import default_atol
+
+    eps = np.finfo(np.float64).eps
+    eps32 = np.finfo(np.float32).eps
+
+    # hand-computed 2-point analytic check: points at (0, 0) and (3, 4), distance L = 5
+    mesh_2pt = fem.Mesh(
+        points=np.array([[0.0, 0.0], [3.0, 4.0]]),
+        cells=np.array([[0], [1]]),
+        cell_type="vertex",
+    )
+    reg_2pt = fem.RegionVertex(mesh_2pt)
+    fld_2pt = fem.FieldContainer([fem.Field(reg_2pt, dim=2)])
+    K_2pt = np.zeros((4, 4))
+    K_2pt[0, 2] = K_2pt[2, 0] = 2.0
+    f_zero = np.zeros(4)
+    # zero unknowns: each coupled row contributes eps_K * |k| * L = 10 * eps_K
+    assert np.isclose(default_atol(K_2pt, f_zero, fld_2pt), eps * 10.0 * np.sqrt(2.0))
+    assert np.isclose(
+        default_atol(csr_matrix(K_2pt), f_zero, fld_2pt, dof1=[0]), eps * 10.0
+    )
+    assert np.isclose(
+        default_atol(csr_array(K_2pt), f_zero, fld_2pt, dof1=[0]), eps * 10.0
+    )
+    # non-zero float32 unknown combines eps_x (float32) and eps_K (float64) via hypot
+    fld_2pt_32 = fem.FieldContainer(
+        [
+            fem.Field(
+                reg_2pt, dim=2, values=np.array([[1.0, 0.0], [0.0, 0.0]], np.float32)
+            )
+        ]
+    )
+    expected_row2 = np.hypot(eps32 * 2.0, eps * 10.0)
+    assert np.isclose(default_atol(K_2pt, f_zero, fld_2pt_32, dof1=[2]), expected_row2)
+    # large float32 entries on a FieldContainer do not overflow when squared
+    K_big = (K_2pt * 0.5e20).astype(np.float32)
+    atol_big = default_atol(csr_matrix(K_big), f_zero.astype(np.float32), fld_2pt)
+    assert np.isfinite(atol_big)
+    assert np.isclose(atol_big, eps32 * 5e20 * np.sqrt(2.0), rtol=1e-6)
+
+    # duplicate entries in COO and non-canonical CSR are summed before abs; callers unmutated
+    A_dup = coo_matrix(([1.0, -1.0], ([0, 0], [1, 1])), shape=(2, 2))
+    assert default_atol(A_dup, np.zeros(2), np.ones(2)) == 0.0
+    assert A_dup.nnz == 2
+
+    csr_dup = csr_matrix(
+        (np.array([1.0, -1.0]), np.array([1, 1]), np.array([0, 2, 2])), shape=(2, 2)
+    )
+    assert not csr_dup.has_canonical_format
+    csr_dup_data = csr_dup.data.copy()
+    csr_dup_indices = csr_dup.indices.copy()
+    csr_dup_indptr = csr_dup.indptr.copy()
+    assert default_atol(csr_dup, np.zeros(2), np.ones(2)) == 0.0
+    assert not csr_dup.has_canonical_format
+    assert np.array_equal(csr_dup.data, csr_dup_data)
+    assert np.array_equal(csr_dup.indices, csr_dup_indices)
+    assert np.array_equal(csr_dup.indptr, csr_dup_indptr)
+
+    A_orig = np.array([[2.0, -1.0], [-1.0, 2.0]])
+    A_copy = A_orig.copy()
+    K_sp = csr_matrix(A_orig)
+    K_sp_data = K_sp.data.copy()
+    default_atol(A_orig, A_orig @ np.ones(2), np.ones(2))
+    default_atol(K_sp, A_orig @ np.ones(2), np.ones(2))
+    assert np.array_equal(A_orig, A_copy)
+    assert np.array_equal(K_sp.data, K_sp_data)
+
+    # non-finite mesh points do not produce NaN atol
+    mesh_nan = fem.Mesh(
+        points=np.array([[0.0, 0.0], [np.nan, 0.0]]),
+        cells=np.array([[0], [1]]),
+        cell_type="vertex",
+    )
+    reg_nan = fem.RegionVertex(mesh_nan)
+    fld_nan = fem.FieldContainer([fem.Field(reg_nan, dim=2)])
+    assert default_atol(K_2pt, f_zero, fld_nan) == 0.0
+
+    # merged 2D + 3D displacement container preserves exact 2D and cross-field distances
+    r2 = fem.RegionQuad(fem.Rectangle(n=3))
+    r3 = fem.RegionHexahedron(fem.Cube(n=3))
+    f2 = fem.FieldContainer([fem.Field(r2, dim=2)])
+    f3 = fem.FieldContainer([fem.Field(r3, dim=3)])
+    s2 = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=2.0), f2)
+    s3 = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=2.0), f3)
+    K2, K3 = s2.assemble.matrix(), s3.assemble.matrix()
+    K23 = block_diag([K2, K3]).tocsr()
+    f23 = fem.FieldContainer([f2[0], f3[0]])
+    n2 = f2.fieldsizes[0]
+    atol_2d_alone = default_atol(K2, np.zeros(n2), f2)
+    atol_2d_merged = default_atol(K23, np.zeros(K23.shape[0]), f23, dof1=np.arange(n2))
+    assert atol_2d_alone > 0
+    assert np.isclose(atol_2d_merged, atol_2d_alone)
+    # cross-coupling between 2D point (0, 0) [-> (0, 0, 0)] and 3D point (1, 1, 1): d = sqrt(3)
+    K_cross = np.zeros((K23.shape[0], K23.shape[0]))
+    last_3d_dof = K23.shape[0] - 1
+    K_cross[0, last_3d_dof] = K_cross[last_3d_dof, 0] = 2.0
+    assert np.isclose(
+        default_atol(K_cross, np.zeros(K23.shape[0]), f23, dof1=[0]),
+        eps * 2.0 * np.sqrt(3.0),
+    )
+
+    # CSR row chunking matches dense result across multiple chunks and empty chunks
+    K_chunk = K3.tolil()
+    K_chunk[8:16, :] = 0.0  # force an empty chunk (p0 == p1) when chunk_rows == 4
+    K_chunk_csr = K_chunk.tocsr()
+    expected_chunk = default_atol(K_chunk_csr.toarray(), np.zeros(K3.shape[0]), f3)
+    with monkeypatch.context() as mp:
+        mp.setattr(newton_mod, "_DEFAULT_ATOL_CHUNK_ROWS", 4)
+        assert np.isclose(
+            default_atol(K_chunk_csr, np.zeros(K3.shape[0]), f3), expected_chunk
+        )
+
+    # vector-valued FieldDual with dummy zero points is excluded even when coupled to a
+    # non-origin displacement node (1, 1, 1)
+    dual_vec = fem.FieldDual(r3, dim=3)
+    fc_dual = fem.FieldContainer([f3[0], dual_vec])
+    n_tot = sum(fc_dual.fieldsizes)
+    K_du = np.zeros((n_tot, n_tot))
+    non_origin_u_dof = f3.fieldsizes[0] - 1
+    K_du[non_origin_u_dof, f3.fieldsizes[0]] = K_du[
+        f3.fieldsizes[0], non_origin_u_dof
+    ] = 5.0
+    assert default_atol(K_du, np.zeros(n_tot), fc_dual) == 0.0
+
+    # scalar-only field (dim != mesh.dim) with dense off-diagonal couplings stays zero
+    f_scalar = fem.FieldContainer([fem.Field(r3, dim=1)])
+    n_s = f_scalar.fieldsizes[0]
+    assert default_atol(np.ones((n_s, n_s)), np.zeros(n_s), f_scalar) == 0.0
+
+    # rectangular dense and sparse Jacobians (both shape[0] != N and shape[1] != N)
+    assert default_atol(np.ones((2, n2)), np.zeros(2), f2) == 0.0
+    assert default_atol(np.ones((n2, n2 + 3)), np.zeros(n2), f2) == 0.0
+    assert default_atol(csr_matrix(np.ones((2, n2))), np.zeros(2), f2) == 0.0
+    assert default_atol(csr_matrix(np.ones((2, n2 + 3))), np.zeros(2), f2) == 0.0
+    # non-zero unknowns on sparse rectangular Jacobian hit Frobenius norm upper bound
+    K_rect_sp = csr_matrix(np.ones((2, n2 + 3)))
+    x_ones = np.ones(n2)
+    assert np.isclose(
+        default_atol(K_rect_sp, np.zeros(2), x_ones),
+        eps * np.sqrt(2 * (n2 + 3)) * np.sqrt(n2),
+    )
+
+    # float32 large entries on rectangular dense and sparse Jacobians stay finite & match
+    K_rect_f32 = np.array([[1e20, 0.0], [0.0, 1e20]], dtype=np.float32)
+    x_f32 = np.ones(3, dtype=np.float32)
+    b_f32 = np.zeros(2, dtype=np.float32)
+    atol_rect_dense = default_atol(K_rect_f32, b_f32, x_f32)
+    atol_rect_sparse = default_atol(csr_matrix(K_rect_f32), b_f32, x_f32)
+    assert np.isfinite(atol_rect_dense)
+    assert np.isclose(atol_rect_dense, atol_rect_sparse, rtol=1e-12)
+
+    # np.matrix (e.g. from scipy.sparse.todense()) matches ndarray and csr_matrix
+    K_sq_dense = np.eye(n2) + 0.1 * np.ones((n2, n2))
+    b_sq = np.zeros(n2)
+    atol_nd = default_atol(K_sq_dense, b_sq, f2)
+    atol_mat = default_atol(csr_matrix(K_sq_dense).todense(), b_sq, f2)
+    atol_csr = default_atol(csr_matrix(K_sq_dense), b_sq, f2)
+    assert np.isclose(atol_mat, atol_nd, rtol=1e-12)
+    assert np.isclose(atol_mat, atol_csr, rtol=1e-12)
+
+    # unit invariance across u, p, J blocks and float64 translation invariance at offset=1e9
+    norms = []
+    for scale_L, scale_E, offset in [
+        (1.0, 1.0, 0.0),
+        (1000.0, 1e-6, 0.0),
+        (1.0, 1.0, 1e9),
+    ]:
+        mesh = fem.Cube(n=3)
+        mesh.points = mesh.points * scale_L + offset
+        reg = fem.RegionHexahedron(mesh)
+        fld = fem.FieldsMixed(reg, n=3)
+        fld.fields[0].values = 0.01 * (mesh.points - offset)
+        umat = fem.ThreeFieldVariation(
+            fem.LinearElasticLargeStrain(E=210000.0 * scale_E, nu=0.3)
+        )
+        solid = fem.SolidBody(umat, fld)
+        K = solid.assemble.matrix()
+        f_vec = solid.assemble.vector().toarray()[:, 0]
+        offs = np.cumsum([0, *fld.fieldsizes])
+        norms.append(
+            (
+                default_atol(K, f_vec, fld, dof1=np.arange(offs[0], offs[1]))
+                / (scale_E * scale_L**2),
+                default_atol(K, f_vec, fld, dof1=np.arange(offs[1], offs[2]))
+                / (scale_L**3),
+                default_atol(K, f_vec, fld, dof1=np.arange(offs[2], offs[3]))
+                / (scale_E * scale_L**3),
+            )
+        )
+    assert np.allclose(norms[0], norms[1], rtol=1e-12)
+    assert np.allclose(norms[0], norms[2], rtol=1e-5)
+
+    # translation invariance of the formula itself on a fixed Jacobian K
+    reg_t = fem.RegionHexahedron(fem.Cube(n=3))
+    fld_t = fem.FieldContainer([fem.Field(reg_t, dim=3)])
+    K_t = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=2.0), fld_t).assemble.matrix()
+    f_t = np.zeros(K_t.shape[0])
+    atol_origin = default_atol(K_t, f_t, fld_t)
+    mesh_shifted = fem.Cube(n=3)
+    mesh_shifted.points = mesh_shifted.points + 1e7
+    fld_shifted = fem.FieldContainer(
+        [fem.Field(fem.RegionHexahedron(mesh_shifted), dim=3)]
+    )
+    assert np.isclose(default_atol(K_t, f_t, fld_shifted), atol_origin, rtol=1e-9)
+
+    # dual rows (p, J) receive their contribution solely from the unknowns term
+    reg_m = fem.RegionHexahedron(fem.Cube(n=3))
+    fld_m = fem.FieldsMixed(reg_m, n=3)
+    fld_m.fields[0].values = 0.01 * reg_m.mesh.points
+    solid_m = fem.SolidBody(
+        fem.ThreeFieldVariation(fem.LinearElasticLargeStrain(E=210000.0, nu=0.3)),
+        fld_m,
+    )
+    K_m = solid_m.assemble.matrix()
+    f_m = solid_m.assemble.vector().toarray()[:, 0]
+    offs_m = np.cumsum([0, *fld_m.fieldsizes])
+    dual_dofs = np.arange(offs_m[1], offs_m[3])
+    vals_m = np.concatenate([np.ravel(f.values) for f in fld_m.fields])
+    K_m_sq = abs(K_m).astype(np.float64)
+    np.square(K_m_sq.data, out=K_m_sq.data)
+    expected_dual = eps * np.linalg.norm(
+        np.sqrt(np.ravel(np.asarray(K_m_sq @ np.square(vals_m))))[dual_dofs]
+    )
+    assert expected_dual > 0
+    assert np.isclose(default_atol(K_m, f_m, fld_m, dof1=dual_dofs), expected_dual)
+
+
+def test_newton_default_atol_mixed_fields_single_precision():
+    """Mixed fields of a stiff compressible material converge in single precision with
+    a tight tolerance and match double-precision reaction forces (#1305)."""
+
+    E, nu = 210000.0, 0.3
+    mu, bulk = E / (2 * (1 + nu)), E / (3 * (1 - 2 * nu))
+
+    def final_force(make_region, make_umat, dtype, tol):
+        region = make_region(dtype)
+        field = fem.FieldsMixed(region, n=3, dtype=dtype)
+        solid = fem.SolidBody(make_umat(), field)
+        boundaries = fem.dof.uniaxial(field, clamped=True)
+        move = fem.math.linsteps([0, 0.01], num=10)
+        step = fem.Step([solid], ramp={boundaries["move"]: move}, boundaries=boundaries)
+        for res in step.generate(x0=field, tol=tol, verbose=0):
+            assert res.success
+            assert res.iterations < 16
+        return fem.tools.force(field, res.fun, boundaries["move"])[0]
+
+    for make_region, make_umat, tol in [
+        (
+            lambda dt: fem.RegionHexahedron(fem.Cube(n=9)).astype(dt),
+            lambda: fem.ThreeFieldVariation(fem.LinearElasticLargeStrain(E=E, nu=nu)),
+            1.49e-8,
+        ),
+        (
+            lambda dt: fem.RegionHexahedron(fem.Cube(n=9)).astype(dt),
+            lambda: fem.ThreeFieldVariation(fem.LinearElasticLargeStrain(E=E, nu=nu)),
+            1e-6,
+        ),
+        (
+            lambda dt: fem.RegionHexahedron(fem.Cube(n=9)).astype(dt),
+            lambda: fem.NearlyIncompressible(fem.NeoHooke(mu=mu), bulk=bulk),
+            1.49e-8,
+        ),
+        (
+            lambda dt: fem.RegionQuadraticTetra(
+                fem.Cube(n=3).triangulate().add_midpoints_edges()
+            ).astype(dt),
+            lambda: fem.NearlyIncompressible(fem.NeoHooke(mu=mu), bulk=bulk),
+            1.49e-8,
+        ),
+    ]:
+        f64 = final_force(make_region, make_umat, np.float64, tol)
+        f32 = final_force(make_region, make_umat, np.float32, tol)
+        assert np.isclose(f32, f64, rtol=1e-4, atol=0.0)
 
 
 def test_newton_default_atol_location():

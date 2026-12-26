@@ -32,7 +32,27 @@ class Assemble:
 
 
 class Evaluate:
-    "A class with evaluate methods of an Item."
+    r"""A class with the evaluate methods of an item, e.g. of a solid body. The methods
+    are provided by the item, see e.g. the attribute ``evaluate`` of
+    :class:`~felupe.SolidBody` or of :class:`~felupe.SolidBodyNearlyIncompressible`.
+
+    Parameters
+    ----------
+    gradient : callable
+        A method which evaluates the gradients of the item, e.g. the first
+        Piola-Kirchhoff stress tensor of a solid body.
+    hessian : callable
+        A method which evaluates the hessians of the item, e.g. the fourth-order
+        elasticity tensor of a solid body.
+    stress : callable or None, optional
+        A method which returns the stress tensor. If None, the first gradient is
+        returned (default is None).
+    cauchy_stress : callable or None, optional
+        A method which returns the Cauchy stress tensor (default is None).
+    kirchhoff_stress : callable or None, optional
+        A method which returns the Kirchhoff stress tensor (default is None). It is
+        only added together with ``cauchy_stress``.
+    """
 
     def __init__(
         self, gradient, hessian, stress=None, cauchy_stress=None, kirchhoff_stress=None

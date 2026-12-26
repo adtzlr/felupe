@@ -69,6 +69,28 @@ class SolidBodyNearlyIncompressible(Solid):
         The time increment :math:`\Delta t` of a time-dependent material, which is
         usually updated by a :class:`~felupe.TimeStep` (default is None).
 
+    Attributes
+    ----------
+    evaluate : mechanics.Evaluate
+        Methods to evaluate the constitutive material of the solid body, which store
+        their results in ``results``. A given field container replaces the field
+        container of the solid body and updates the internal fields of the pressure
+        and of the volume ratio by one Newton-Raphson iteration.
+
+        * ``evaluate.gradient(field=None, parallel=False, args=(), kwargs=None)``: a
+          list with the first Piola-Kirchhoff stress tensor
+          :math:`\boldsymbol{P} = \partial \hat{\psi} / \partial \boldsymbol{F} +
+          p\ \partial J / \partial \boldsymbol{F}`. The arguments are passed to the
+          gradient of the material.
+        * ``evaluate.hessian(field=None, parallel=False, args=(), kwargs=None)``: a
+          list with the fourth-order elasticity tensor, including the contribution of
+          the internal field of the pressure.
+        * ``evaluate.stress(field=None)``: the first Piola-Kirchhoff stress tensor.
+        * ``evaluate.kirchhoff_stress(field=None)``: the Kirchhoff stress tensor
+          :math:`\boldsymbol{\tau} = \boldsymbol{P}\ \boldsymbol{F}^T`.
+        * ``evaluate.cauchy_stress(field=None)``: the Cauchy stress tensor
+          :math:`\boldsymbol{\sigma} = J^{-1}\ \boldsymbol{P}\ \boldsymbol{F}^T`.
+
     Notes
     -----
     ..  note::
@@ -731,6 +753,47 @@ class SolidBodyNearlyIncompressible(Solid):
         return self.results.kinematics
 
     def _gradient(self, field=None, parallel=False, args=(), kwargs=None):
+        r"""Evaluate the first Piola-Kirchhoff stress tensor, i.e. the gradient of the
+        distortional part of the strain energy density function w.r.t. the deformation
+        gradient and the contribution of the internal field of the pressure, see Eq.
+        :eq:`nearlyinc-gradient`, and store it in the results. This method is called by
+        ``evaluate.gradient()``.
+
+        ..  math::
+            :label: nearlyinc-gradient
+
+            \boldsymbol{P} = \frac{\partial \hat{\psi}}{\partial \boldsymbol{F}} +
+                p\ \frac{\partial J}{\partial \boldsymbol{F}}
+
+        Parameters
+        ----------
+        field : FieldContainer or None, optional
+            A field container which replaces the field container of the solid body. It
+            also updates the internal fields of the pressure and of the volume ratio by
+            one Newton-Raphson iteration. If None, the field container and the internal
+            fields of the solid body are used (default is None).
+        parallel : bool, optional
+            A flag to update the internal fields in parallel (threaded) for a given
+            field container (default is False).
+        args : tuple, optional
+            Optional positional arguments for the gradient of the material (default is
+            an empty tuple).
+        kwargs : dict or None, optional
+            Optional keyword arguments for the gradient of the material (default is
+            None).
+
+        Returns
+        -------
+        list of ndarray
+            A list with the first Piola-Kirchhoff stress tensor.
+
+        Notes
+        -----
+        The updated state variables are stored as temporary state variables in the
+        results, ``results._statevars``. They become the state variables
+        ``results.statevars`` only for a valid solution, e.g. after a converged
+        Newton-Raphson iteration.
+        """
         if kwargs is None:
             kwargs = {}
 
@@ -759,6 +822,41 @@ class SolidBodyNearlyIncompressible(Solid):
         return self.results.stress
 
     def _hessian(self, field=None, parallel=False, args=(), kwargs=None):
+        r"""Evaluate the fourth-order elasticity tensor, i.e. the hessian of the
+        distortional part of the strain energy density function w.r.t. the deformation
+        gradient and the contribution of the internal field of the pressure, see Eq.
+        :eq:`nearlyinc-hessian`, and store it in the results. This method is called by
+        ``evaluate.hessian()``.
+
+        ..  math::
+            :label: nearlyinc-hessian
+
+            \mathbb{A} = \frac{\partial^2 \hat{\psi}}{
+                \partial \boldsymbol{F}\ \partial \boldsymbol{F}} +
+                p\ \frac{\partial^2 J}{\partial \boldsymbol{F}\ \partial \boldsymbol{F}}
+
+        Parameters
+        ----------
+        field : FieldContainer or None, optional
+            A field container which replaces the field container of the solid body. It
+            also updates the internal fields of the pressure and of the volume ratio by
+            one Newton-Raphson iteration. If None, the field container and the internal
+            fields of the solid body are used (default is None).
+        parallel : bool, optional
+            A flag to update the internal fields in parallel (threaded) for a given
+            field container (default is False).
+        args : tuple, optional
+            Optional positional arguments for the hessian of the material (default is
+            an empty tuple).
+        kwargs : dict or None, optional
+            Optional keyword arguments for the hessian of the material (default is
+            None).
+
+        Returns
+        -------
+        list of ndarray
+            A list with the fourth-order elasticity tensor.
+        """
         if kwargs is None:
             kwargs = {}
 
@@ -784,6 +882,33 @@ class SolidBodyNearlyIncompressible(Solid):
         return self.results.elasticity
 
     def _kirchhoff_stress(self, field=None):
+        r"""Evaluate the gradient, see ``evaluate.gradient()``, and return the Kirchhoff
+        stress tensor, see Eq. :eq:`nearlyinc-kirchhoff-stress`. This method is called
+        by ``evaluate.kirchhoff_stress()``.
+
+        ..  math::
+            :label: nearlyinc-kirchhoff-stress
+
+            \boldsymbol{\tau} = \boldsymbol{P}\ \boldsymbol{F}^T
+
+        Parameters
+        ----------
+        field : FieldContainer or None, optional
+            A field container which replaces the field container of the solid body. It
+            also updates the internal fields of the pressure and of the volume ratio by
+            one Newton-Raphson iteration. If None, the field container and the internal
+            fields of the solid body are used (default is None).
+
+        Returns
+        -------
+        ndarray
+            The Kirchhoff stress tensor.
+
+        See Also
+        --------
+        felupe.mechanics.kirchhoff_stress : Return the Kirchhoff stress tensor for given
+            first Piola-Kirchhoff stress and deformation gradient tensors.
+        """
         self._gradient(field)
 
         # the stress tensor of the formulation and the deformation gradient tensor
@@ -793,6 +918,36 @@ class SolidBodyNearlyIncompressible(Solid):
         return kirchhoff_stress(P, F)
 
     def _cauchy_stress(self, field=None):
+        r"""Evaluate the gradient, see ``evaluate.gradient()``, and return the Cauchy
+        stress tensor, see Eq. :eq:`nearlyinc-cauchy-stress`. This method is called by
+        ``evaluate.cauchy_stress()``.
+
+        ..  math::
+            :label: nearlyinc-cauchy-stress
+
+            \boldsymbol{\sigma} = \frac{1}{J}\ \boldsymbol{P}\ \boldsymbol{F}^T
+
+        For two-dimensional tensors, the volume ratio :math:`J` is not available and the
+        Kirchhoff stress tensor is returned (with a warning).
+
+        Parameters
+        ----------
+        field : FieldContainer or None, optional
+            A field container which replaces the field container of the solid body. It
+            also updates the internal fields of the pressure and of the volume ratio by
+            one Newton-Raphson iteration. If None, the field container and the internal
+            fields of the solid body are used (default is None).
+
+        Returns
+        -------
+        ndarray
+            The Cauchy stress tensor.
+
+        See Also
+        --------
+        felupe.mechanics.cauchy_stress : Return the Cauchy stress tensor for given first
+            Piola-Kirchhoff stress and deformation gradient tensors.
+        """
         self._gradient(field)
 
         # the stress tensor of the formulation and the deformation gradient tensor

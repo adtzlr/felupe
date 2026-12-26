@@ -772,6 +772,12 @@ def default_atol(A, b, x, dof1=None, factor=1.0):
     |\boldsymbol{x}|`, instead of the root-sum-square, would overestimate the random
     round-off errors of the unknowns.
 
+    For mixed fields of a stiff, compressible material in single precision, e.g. of
+    steel in :class:`~felupe.ThreeFieldVariation`, the estimate may be smaller than the
+    round-off errors. With a relative tolerance below the default tolerance (see
+    :func:`default_tol`), the Newton-Raphson method may not converge then. In this
+    case, give the absolute tolerance explicitly, e.g. ``newtonraphson(atol=...)``.
+
     If the Jacobian is not a matrix whose number of columns is the number of the
     unknowns, e.g. for the batched Jacobians of local problems at the quadrature points
     (see :func:`~felupe.math.solve_2d`), the absolute tolerance is the upper bound

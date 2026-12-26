@@ -665,8 +665,8 @@ def _points(x):
     """Return the coordinates of the point of each degree of freedom and a boolean mask
     for fields whose values have the same shape as their mesh points (e.g.
     displacements), in the order of the degrees of freedom, or ``None`` for an array or
-    when no field has such points. Lower-dimensional displacement fields are padded with
-    zeros so mixed-dimension containers preserve exact distances."""
+    when no field has such points. Lower-dimensional displacement fields are zero-padded
+    to the maximum mesh dimension."""
 
     fields = getattr(x, "fields", None)
 
@@ -837,9 +837,9 @@ def default_atol(A, b, x, dof1=None, factor=1.0):
         normA = (
             np.linalg.norm(absA.data.astype(np.float64, copy=False))
             if issparse(absA)
-            else np.linalg.norm(np.asarray(absA))
+            else np.linalg.norm(np.asarray(absA, dtype=np.float64))
         )
-        bound = normA * np.linalg.norm(values)
+        bound = normA * np.linalg.norm(np.asarray(values, dtype=np.float64))
         return float(factor * eps_x * bound)
 
     # random round-off errors of the unknowns, e.g. of a rigid body motion, and of their
@@ -895,12 +895,13 @@ def default_atol(A, b, x, dof1=None, factor=1.0):
                     row - r0, weights=k2 * d2, minlength=r1 - r0
                 )
         else:
-            row, col = np.nonzero(squares)
+            dense_squares = np.asarray(squares)
+            row, col = np.nonzero(dense_squares)
             mask = valid[row] & valid[col] & (row != col)
             if np.any(mask):
                 row = row[mask]
                 col = col[mask]
-                k2 = squares[row, col]
+                k2 = dense_squares[row, col]
                 d2 = np.zeros(row.size, dtype=np.float64)
                 for axis in range(points.shape[1]):
                     diff = points[row, axis] - points[col, axis]

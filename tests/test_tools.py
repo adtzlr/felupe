@@ -607,6 +607,24 @@ def test_newton_default_atol_edge_cases(monkeypatch):
         eps * np.sqrt(2 * (n2 + 3)) * np.sqrt(n2),
     )
 
+    # float32 large entries on rectangular dense and sparse Jacobians stay finite & match
+    K_rect_f32 = np.array([[1e20, 0.0], [0.0, 1e20]], dtype=np.float32)
+    x_f32 = np.ones(3, dtype=np.float32)
+    b_f32 = np.zeros(2, dtype=np.float32)
+    atol_rect_dense = default_atol(K_rect_f32, b_f32, x_f32)
+    atol_rect_sparse = default_atol(csr_matrix(K_rect_f32), b_f32, x_f32)
+    assert np.isfinite(atol_rect_dense)
+    assert np.isclose(atol_rect_dense, atol_rect_sparse, rtol=1e-12)
+
+    # np.matrix (e.g. from scipy.sparse.todense()) matches ndarray and csr_matrix
+    K_sq_dense = np.eye(n2) + 0.1 * np.ones((n2, n2))
+    b_sq = np.zeros(n2)
+    atol_nd = default_atol(K_sq_dense, b_sq, f2)
+    atol_mat = default_atol(csr_matrix(K_sq_dense).todense(), b_sq, f2)
+    atol_csr = default_atol(csr_matrix(K_sq_dense), b_sq, f2)
+    assert np.isclose(atol_mat, atol_nd, rtol=1e-12)
+    assert np.isclose(atol_mat, atol_csr, rtol=1e-12)
+
     # unit invariance across u, p, J blocks and float64 translation invariance at offset=1e9
     norms = []
     for scale_L, scale_E, offset in [

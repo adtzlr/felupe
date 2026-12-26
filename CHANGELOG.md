@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Added
+- Add docstrings to the evaluate methods of `SolidBody` and `SolidBodyNearlyIncompressible` (#727, #1300), i.e. `solid.evaluate.gradient()`, `hessian()`, `kirchhoff_stress()` and `cauchy_stress()`, and document them in the attribute `evaluate` of the solid bodies and in `mechanics.Evaluate`. The docstrings are based on #1300.
+
 ### Changed
 - Raise a `ValueError` in `FieldAxisymmetric` if a point of the cells of the mesh has a negative radial coordinate (#1381, #1386). The rule is strict, `R >= 0`, without a tolerance. Negative values which are round-off of a mesh transformation have to be moved onto the axis, e.g. by `mesh.y[mesh.y < 0] = 0` after checking them with `np.allclose(mesh.y[mesh.y < 0], 0)`. Before, all quantities integrated with `dV = 2 pi R dA` had the wrong sign for `R < 0`, e.g. the reaction forces, the volume and the strain energy.
 

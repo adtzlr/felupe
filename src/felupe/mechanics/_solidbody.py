@@ -196,6 +196,26 @@ class SolidBody(Solid):
         The time increment :math:`\Delta t` of a time-dependent material, which is
         usually updated by a :class:`~felupe.TimeStep` (default is None).
 
+    Attributes
+    ----------
+    evaluate : mechanics.Evaluate
+        Methods to evaluate the constitutive material of the solid body, which store
+        their results in ``results``. A given field container replaces the field
+        container of the solid body.
+
+        * ``evaluate.gradient(field=None, args=(), kwargs=None)``: the gradients of the
+          strain energy density function, i.e. the first Piola-Kirchhoff stress tensor
+          :math:`\boldsymbol{P}` and, for mixed fields, the gradients w.r.t. the other
+          fields. The arguments are passed to the gradient of the material.
+        * ``evaluate.hessian(field=None, args=(), kwargs=None)``: the hessians of the
+          strain energy density function, i.e. the fourth-order elasticity tensor and,
+          for mixed fields, the other second partial derivatives.
+        * ``evaluate.stress(field=None)``: the first Piola-Kirchhoff stress tensor.
+        * ``evaluate.kirchhoff_stress(field=None)``: the Kirchhoff stress tensor
+          :math:`\boldsymbol{\tau} = \boldsymbol{P}\ \boldsymbol{F}^T`.
+        * ``evaluate.cauchy_stress(field=None)``: the Cauchy stress tensor
+          :math:`\boldsymbol{\sigma} = J^{-1}\ \boldsymbol{P}\ \boldsymbol{F}^T`.
+
     Notes
     -----
     The total potential energy of internal forces is given in Eq. :eq:`solidbody`
@@ -651,6 +671,42 @@ class SolidBody(Solid):
         return self.results.kinematics
 
     def _gradient(self, field=None, args=(), kwargs=None):
+        r"""Evaluate the gradient of the strain energy density function w.r.t. the
+        kinematics, i.e. the first Piola-Kirchhoff stress tensor for a field of
+        displacements, see Eq. :eq:`solidbody-gradient`, and store it in the results.
+        This method is called by ``evaluate.gradient()``.
+
+        ..  math::
+            :label: solidbody-gradient
+
+            \boldsymbol{P} = \frac{\partial \psi}{\partial \boldsymbol{F}}
+
+        Parameters
+        ----------
+        field : FieldContainer or None, optional
+            A field container which replaces the field container of the solid body. If
+            None, the field container of the solid body is used (default is None).
+        args : tuple, optional
+            Optional positional arguments for the gradient of the material (default is
+            an empty tuple).
+        kwargs : dict or None, optional
+            Optional keyword arguments for the gradient of the material (default is
+            None).
+
+        Returns
+        -------
+        list of ndarray
+            The gradients of the strain energy density function, i.e. the first
+            Piola-Kirchhoff stress tensor and, for mixed fields, the gradients w.r.t.
+            the other fields, without the state variables.
+
+        Notes
+        -----
+        The updated state variables are stored as temporary state variables in the
+        results, ``results._statevars``. They become the state variables
+        ``results.statevars`` only for a valid solution, e.g. after a converged
+        Newton-Raphson iteration.
+        """
         if kwargs is None:
             kwargs = {}
 
@@ -681,6 +737,36 @@ class SolidBody(Solid):
         return self.results.stress
 
     def _hessian(self, field=None, args=(), kwargs=None):
+        r"""Evaluate the hessian of the strain energy density function w.r.t. the
+        kinematics, i.e. the fourth-order elasticity tensor for a field of
+        displacements, see Eq. :eq:`solidbody-hessian`, and store it in the results.
+        This method is called by ``evaluate.hessian()``.
+
+        ..  math::
+            :label: solidbody-hessian
+
+            \mathbb{A} = \frac{\partial^2 \psi}{\partial \boldsymbol{F}\
+                \partial \boldsymbol{F}}
+
+        Parameters
+        ----------
+        field : FieldContainer or None, optional
+            A field container which replaces the field container of the solid body. If
+            None, the field container of the solid body is used (default is None).
+        args : tuple, optional
+            Optional positional arguments for the hessian of the material (default is
+            an empty tuple).
+        kwargs : dict or None, optional
+            Optional keyword arguments for the hessian of the material (default is
+            None).
+
+        Returns
+        -------
+        list of ndarray
+            The hessians of the strain energy density function, i.e. the fourth-order
+            elasticity tensor and, for mixed fields, the other second partial
+            derivatives.
+        """
         if kwargs is None:
             kwargs = {}
 
@@ -707,6 +793,31 @@ class SolidBody(Solid):
         return self.results.elasticity
 
     def _kirchhoff_stress(self, field=None):
+        r"""Evaluate the gradient, see ``evaluate.gradient()``, and return the Kirchhoff
+        stress tensor, see Eq. :eq:`solidbody-kirchhoff-stress`. This method is called
+        by ``evaluate.kirchhoff_stress()``.
+
+        ..  math::
+            :label: solidbody-kirchhoff-stress
+
+            \boldsymbol{\tau} = \boldsymbol{P}\ \boldsymbol{F}^T
+
+        Parameters
+        ----------
+        field : FieldContainer or None, optional
+            A field container which replaces the field container of the solid body. If
+            None, the field container of the solid body is used (default is None).
+
+        Returns
+        -------
+        ndarray
+            The Kirchhoff stress tensor.
+
+        See Also
+        --------
+        felupe.mechanics.kirchhoff_stress : Return the Kirchhoff stress tensor for given
+            first Piola-Kirchhoff stress and deformation gradient tensors.
+        """
         self._gradient(field)
 
         # the stress tensor of the formulation and the deformation gradient tensor
@@ -716,6 +827,34 @@ class SolidBody(Solid):
         return kirchhoff_stress(P, F)
 
     def _cauchy_stress(self, field=None):
+        r"""Evaluate the gradient, see ``evaluate.gradient()``, and return the Cauchy
+        stress tensor, see Eq. :eq:`solidbody-cauchy-stress`. This method is called by
+        ``evaluate.cauchy_stress()``.
+
+        ..  math::
+            :label: solidbody-cauchy-stress
+
+            \boldsymbol{\sigma} = \frac{1}{J}\ \boldsymbol{P}\ \boldsymbol{F}^T
+
+        For two-dimensional tensors, the volume ratio :math:`J` is not available and the
+        Kirchhoff stress tensor is returned (with a warning).
+
+        Parameters
+        ----------
+        field : FieldContainer or None, optional
+            A field container which replaces the field container of the solid body. If
+            None, the field container of the solid body is used (default is None).
+
+        Returns
+        -------
+        ndarray
+            The Cauchy stress tensor.
+
+        See Also
+        --------
+        felupe.mechanics.cauchy_stress : Return the Cauchy stress tensor for given first
+            Piola-Kirchhoff stress and deformation gradient tensors.
+        """
         self._gradient(field)
 
         # the stress tensor of the formulation and the deformation gradient tensor

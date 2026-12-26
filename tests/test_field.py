@@ -122,15 +122,6 @@ def test_axi_grad_on_axis():
     assert np.allclose(grad[-1, -1], 0.5)
 
 
-def test_axi_grad_negative_radius():
-    "A mesh which straddles the axis is rejected, #1381."
-
-    mesh = fem.Rectangle(a=(0.0, -1.0), b=(1.0, 1.0), n=3)
-    region = fem.Region(mesh, fem.Quad(), fem.GaussLegendre(1, 2))
-    with pytest.raises(ValueError):
-        fem.FieldAxisymmetric(region, dim=2)
-
-
 def test_mixed_lagrange():
     order = 4
 
@@ -977,28 +968,26 @@ def test_planestrain_axi_out():
 def test_axi_negative_radius():
     "A mesh with negative radial coordinates is rejected, #1381."
 
-    # the radial coordinates of the cells decide, not the mesh extent
+    # a mesh at negative radial coordinates and a mesh which straddles the axis
+    for a, b in [((0.0, -2.0), (1.0, -1.0)), ((0.0, -1.0), (1.0, 1.0))]:
+        mesh = fem.Rectangle(a=a, b=b, n=3)
+        with pytest.raises(ValueError):
+            fem.FieldAxisymmetric(fem.RegionQuad(mesh), dim=2)
+
+    # the mirrored mesh is valid
     mesh = fem.Rectangle(a=(0.0, -2.0), b=(1.0, -1.0), n=3)
+    fem.FieldAxisymmetric(fem.RegionQuad(mesh.mirror(normal=[0, 1])), dim=2)
+
+    # a point on the axis at -1e-17 (round-off) is rejected as well, until it is
+    # moved onto the axis
+    mesh = fem.Rectangle(a=(0.0, 0.0), b=(1.0, 1.0), n=3)
+    mesh.y[mesh.y == 0.0] = -1e-17
     with pytest.raises(ValueError):
         fem.FieldAxisymmetric(fem.RegionQuad(mesh), dim=2)
 
-    # mirroring the mesh at the axis makes it valid, which the message suggests
-    mirrored = mesh.mirror(normal=[0, 1])
-    assert mirrored.points[:, 1].min() == 1.0
-    fem.FieldAxisymmetric(fem.RegionQuad(mirrored), dim=2)
-
-    # a point on the axis at -1e-17 after a transformation is rejected as well,
-    # and the fix which the message suggests makes the mesh valid
-    on_axis = fem.Rectangle(a=(0.0, 0.0), b=(1.0, 1.0), n=3)
-    on_axis.points = on_axis.points.copy()
-    on_axis.points[on_axis.points[:, 1] == 0.0, 1] = -1e-17
-    with pytest.raises(ValueError):
-        fem.FieldAxisymmetric(fem.RegionQuad(on_axis), dim=2)
-
-    assert np.allclose(on_axis.y[on_axis.y < 0], 0)
-    on_axis.y[on_axis.y < 0] = 0
-    assert on_axis.y.min() == 0.0
-    fem.FieldAxisymmetric(fem.RegionQuad(on_axis), dim=2)
+    assert np.allclose(mesh.y[mesh.y < 0], 0)
+    mesh.y[mesh.y < 0] = 0
+    fem.FieldAxisymmetric(fem.RegionQuad(mesh), dim=2)
 
     # a point which no cell uses is ignored
     valid = fem.Rectangle(a=(0.0, 1.0), b=(1.0, 2.0), n=3)

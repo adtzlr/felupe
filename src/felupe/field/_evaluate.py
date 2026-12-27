@@ -60,7 +60,7 @@ class EvaluateFieldContainer:
         r"""Return the right Cauchy-Green deformation tensor.
 
         .. math::
-           :label:right-cauchy-green-deformation-tensor
+           :label: evaluate-right-cauchy-green-deformation-tensor
 
            \boldsymbol{F} &= \frac{\partial \boldsymbol{x}}{\partial \boldsymbol{X}}
 
@@ -157,7 +157,7 @@ class EvaluateFieldContainer:
         r"""Return the Green-Lagrange Lagrangian strain tensor or its principal values.
 
         .. math::
-           :label: seth-hill-strain-tensor
+           :label: green-lagrange-strain-tensor
 
            \boldsymbol{E} = \sum_\alpha \frac{1}{2} \left( \lambda_\alpha^2 - 1 \right)
                \ \boldsymbol{N}_\alpha \otimes \boldsymbol{N}_\alpha

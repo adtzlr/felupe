@@ -12,6 +12,7 @@ All notable changes to this project, starting from the latest release, will be d
 ### Fixed
 - Fix `nan` values of axisymmetric integral forms on boundary regions on the axis of symmetry (#1377), e.g. of `SolidBodyPressure`. The circumferential gradient `u_r / R` of `FieldAxisymmetric` is evaluated as its limit `du_r / dR` on the axis (`R = 0`). The `A_33,33 / R` block of a volume region with quadrature points on the axis remains `nan`.
 - Import `constitutive_material` into the top-level namespace also if `tensortrax` is not installed (#1383, #1384). Before, `felupe.constitutive_material` was only available with `tensortrax`, because it was imported together with the optional `tensortrax` materials, although it doesn't depend on `tensortrax`. Remove `Basis` from the top-level `__all__` (#1384), which was never imported into the top-level namespace, i.e. `from felupe import *` raised an `AttributeError`. `Basis` is available as `felupe.assembly.expression.Basis`.
+- Fix the formula of `EvaluateFieldContainer.right_cauchy_green_deformation()`, which wasn't shown in the docs (#1391), and give it and the formula of `EvaluateFieldContainer.green_lagrange_strain()` labels of their own.
 
 ## [12.7.1] - 2026-12-18
 

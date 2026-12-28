@@ -1406,6 +1406,20 @@ def test_contact_rotation_errors():
     fem.ContactRigidCylinder(field, [0, 1], -2, radius=0.5, rotationpoint=-1)
     assert len(mesh.points_without_cells) == 0
 
+    # rotations are not available for 1d-meshes
+    mesh = fem.mesh.Line(n=3)
+    mesh.add_points([[1.5], [1.5]])
+    field = fem.FieldContainer(
+        [
+            fem.Field(
+                fem.Region(mesh, fem.Line(), fem.GaussLegendre(order=1, dim=1)), dim=1
+            )
+        ]
+    )
+
+    with pytest.raises(ValueError, match="2d- or a 3d-mesh"):
+        fem.ContactRigidPlane(field, [2], -2, normal=[-1], rotationpoint=-1)
+
 
 @pytest.mark.parametrize("dim", [2, 3])
 @pytest.mark.parametrize("kind", ["plane", "cylinder"])

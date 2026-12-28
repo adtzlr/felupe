@@ -3,7 +3,7 @@
 import numpy as np
 
 from ...view._backends import backend_of
-from ...view._shapes import Cylinder, clip_lines, symmetry_clip
+from ...view._shapes import Cylinder, clip_lines, plane_axes, symmetry_clip
 from ._base import ContactRigidBase
 
 
@@ -68,6 +68,11 @@ class ContactRigidCylinder(ContactRigidBase):
         which come into contact within the increment), ``"trial"`` (the gaps of the
         trial state, i.e. a consistent linearization) or None (no curvature term).
         Default is ``"converged"``.
+    rotationpoint : int or None, optional
+        The index of an additional point, whose degrees of freedom are the rotations
+        (in rad) of the cylinder about the center-point, e.g. for a rolling cylinder,
+        see the notes below. Its coordinates are not used, i.e. it may be located at the
+        center-point. If None, the rotations are locked. Default is None.
 
     Notes
     -----
@@ -131,8 +136,23 @@ class ContactRigidCylinder(ContactRigidBase):
             = \boldsymbol{P}_t - \left( \boldsymbol{n} \cdot \boldsymbol{w} \right)
             \boldsymbol{H} - \boldsymbol{n} \otimes \boldsymbol{H}\ \boldsymbol{w}
 
-    The cylinder does not rotate, i.e. only the translational degrees of freedom of the
-    center-point are coupled.
+    Without a rotation-point, the cylinder does not rotate, i.e. only the translational
+    degrees of freedom of the center-point are coupled. With a rotation-point, the
+    values of the displacement field at this point are the rotations of the cylinder
+    about the center-point. The reference gap vectors are attached to the rotating
+    surface, i.e. a cylinder with friction is able to roll. The theory is given in the
+    notes of :class:`~felupe.mechanics.ContactRigidBase`.
+
+    * The rotation about the axis of the cylinder is free for a towed cylinder,
+      prescribed by a :class:`~felupe.Boundary` or driven by a
+      :class:`~felupe.PointLoad` (a torque) at the rotation-point. The moment of the
+      contact forces is available as ``results.moment``.
+    * A free rotation is singular as long as there is no frictional contact. Hence, lock
+      the rotation while the cylinder is pressed on the body and release it in a
+      following :class:`~felupe.Step`.
+    * For 3d-meshes, the axis of the cylinder is also tilted by the other rotations.
+      Usually, these have to be locked by a :class:`~felupe.Boundary`. For 2d-meshes,
+      the first value of the rotation-point is the angle about the :math:`z`-axis.
 
     Examples
     --------
@@ -217,10 +237,86 @@ class ContactRigidCylinder(ContactRigidBase):
         ...     clim=[0, 0.08],
         ... ).show()
 
+    With a rotation-point, the cylinder rolls on the block. In this example, the plane
+    strain model of a strip is used. A center-point and a rotation-point are added on
+    the axis of the cylinder.
+
+    ..  pyvista-plot::
+        :context:
+
+        >>> mesh = fem.Rectangle(b=(3, 0.5), n=(31, 6))
+        >>> mesh.add_points([[1.0, 1.0], [1.0, 1.0]])
+        >>>
+        >>> displacement = fem.FieldPlaneStrain(fem.RegionQuad(mesh), dim=2)
+        >>> field = fem.FieldContainer([displacement])
+        >>> solid = fem.SolidBody(umat=fem.NeoHooke(mu=1.0, bulk=5.0), field=field)
+        >>>
+        >>> contact = fem.ContactRigidCylinder(
+        ...     field=field,
+        ...     points=np.isclose(mesh.y, 0.5),
+        ...     centerpoint=-2,
+        ...     rotationpoint=-1,
+        ...     radius=0.5,
+        ...     friction=0.5,
+        ...     multiplier=30.0,
+        ...     elastic_slip=5e-3,
+        ... )
+
+    The cylinder is pressed on the strip with a locked rotation in the first step. The
+    rotation is released in the second step, where the center-point is moved
+    horizontally. Both points are located at the same coordinates, hence they are
+    selected by masks. The increments of the rolling distance should be smaller than the
+    size of an element. Otherwise, all points may slide in a Newton-iteration, where the
+    free rotation is singular. A :class:`~felupe.CutbackPlugin` reduces the increment
+    in this case.
+
+    ..  pyvista-plot::
+        :context:
+
+        >>> center = np.zeros(mesh.npoints, dtype=bool)
+        >>> rotation = np.zeros(mesh.npoints, dtype=bool)
+        >>> center[-2] = rotation[-1] = True
+        >>>
+        >>> fixed = fem.Boundary(displacement, fy=0)
+        >>> move_x = fem.Boundary(displacement, mask=center, skip=(0, 1))
+        >>> move_y = fem.Boundary(displacement, mask=center, skip=(1, 0))
+        >>> locked = fem.Boundary(displacement, mask=rotation)
+        >>>
+        >>> press = fem.Step(
+        ...     [solid, contact],
+        ...     boundaries={"fixed": fixed, "x": move_x, "y": move_y, "r": locked},
+        ...     ramp={move_y: fem.math.linsteps([0, -0.05], num=3)},
+        ... )
+        >>> roll = fem.Step(
+        ...     [solid, contact],
+        ...     boundaries={"fixed": fixed, "x": move_x, "y": move_y},
+        ...     ramp={move_x: fem.math.linsteps([0, 1], num=40)},
+        ... )
+        >>> job = fem.Job([press, roll], plugins=[fem.CutbackPlugin()]).evaluate()
+
+    The angle of the rolling cylinder is approximately the distance divided by the
+    radius. The line from the center-point to the circumference shows the rotation.
+
+    ..  pyvista-plot::
+        :context:
+        :force_static:
+
+        >>> angle = displacement.values[-1, 0]
+        >>> bool(np.isclose(angle, -1.0 / contact.radius, rtol=0.05))
+        True
+
+        >>> solid.plot(
+        ...     "Principal Values of Cauchy Stress",
+        ...     show_undeformed=False,
+        ...     plotter=contact.plot(),
+        ... ).show()
+
     See Also
     --------
     felupe.ContactRigidPlane : A node-to-surface contact, where the surface is given by
         a rigid plane.
+    felupe.mechanics.ContactRigidBase : The base class of the rigid contacts, including
+        the theory of a rotating rigid surface.
     """
 
     def __init__(
@@ -239,6 +335,7 @@ class ContactRigidCylinder(ContactRigidBase):
         symmetric=False,
         elastic_slip=None,
         curvature="converged",
+        rotationpoint=None,
     ):
         dim = field.region.mesh.dim
 
@@ -281,6 +378,7 @@ class ContactRigidCylinder(ContactRigidBase):
             symmetric=symmetric,
             elastic_slip=elastic_slip,
             curvature=curvature,
+            rotationpoint=rotationpoint,
         )
 
     def _kinematics(self, dx):
@@ -342,7 +440,9 @@ class ContactRigidCylinder(ContactRigidBase):
         show_point : bool, optional
             A flag to show the center-point. Default is True.
         show_line : bool, optional
-            A flag to show the axis of the cylinder (3d only). Default is True.
+            A flag to show the axis of the cylinder (3d only) and, with a
+            rotation-point, a line on the cylinder which rotates with it. Default is
+            True.
         sym : tuple of bool, optional
             Clip the cylinder at the symmetry planes of the given axes. Default is
             (False, False, False).
@@ -361,10 +461,8 @@ class ContactRigidCylinder(ContactRigidBase):
             plotter = backend.prepare_plotter(theme=None)
 
         dim = self.mesh.dim
-        x = self.mesh.points
-
-        if deformed:
-            x = self.mesh.points + self.field[0].values
+        x, rotation = self._plot_state(deformed)
+        direction = rotation @ self.axis
 
         center = np.pad(x[self.centerpoint], (0, 3 - dim))
 
@@ -391,7 +489,7 @@ class ContactRigidCylinder(ContactRigidBase):
         else:
             cylinder = Cylinder(
                 center=center,
-                direction=self.axis,
+                direction=direction,
                 radius=self.radius,
                 height=size,
                 resolution=resolution,
@@ -414,7 +512,7 @@ class ContactRigidCylinder(ContactRigidBase):
 
         if show_line and dim == 3:
             axis = [
-                [center - 0.55 * size * self.axis, center + 0.55 * size * self.axis]
+                [center - 0.55 * size * direction, center + 0.55 * size * direction]
             ]
             plotter = backend.add_lines(
                 plotter,
@@ -424,5 +522,27 @@ class ContactRigidCylinder(ContactRigidBase):
                 opacity=opacity,
                 **kwargs,
             )
+
+        if show_line and self.rotationpoint is not None:
+            # a radial line, attached to the cylinder (at both ends in 3d, connected by
+            # a line on the surface)
+            radius = self.radius * rotation @ plane_axes(self.axis)[0]
+            lines = [[center, center + radius]]
+
+            if dim == 3:
+                a, b = center - size / 2 * direction, center + size / 2 * direction
+                lines = [[a, a + radius], [a + radius, b + radius], [b + radius, b]]
+
+            lines = clip_lines(lines, clip)
+
+            if len(lines) > 0:
+                plotter = backend.add_lines(
+                    plotter,
+                    lines,
+                    color=color,
+                    line_width=line_width,
+                    opacity=opacity,
+                    **kwargs,
+                )
 
         return plotter

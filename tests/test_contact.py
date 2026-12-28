@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from scipy.linalg import expm
 
 import felupe as fem
 
@@ -1038,6 +1039,396 @@ def test_contact_points_without_cells_merged_field():
         assert np.all(np.isin(3 * unused + np.arange(3), dof0))
 
 
+def rotation_model(kind, dim, friction, inside=False, **kwargs):
+    """A contact with a rotation-point, with a converged state in contact and a trial
+    state, both with rotations about varying axes."""
+
+    rng = np.random.default_rng(1)
+    axis = None
+
+    if dim == 3:
+        mesh = fem.Cube(n=4)
+        region_class = fem.RegionHexahedron
+        normal = [0.1, -0.2, -1.0]
+        center, radius, axis = [0.5, 0.5, 1.75], 0.8, [1.0, 0.3, 0.0]
+        if inside:
+            center, radius, axis = [0.5, 0.5, 0.5], 0.62, [0.1, 0.0, 1.0]
+    else:
+        mesh = fem.Rectangle(n=6)
+        region_class = fem.RegionQuad
+        normal = [0.2, -1.0]
+        center, radius = ([0.5, 0.5], 0.62) if inside else ([0.5, 1.75], 0.8)
+
+    if kind == "plane":
+        center = [0.5, 1.0] if dim == 2 else [0.5, 0.5, 1.0]
+
+    npoints = mesh.npoints
+    mesh.add_points([center, center])
+    displacement = fem.Field(region_class(mesh), dim=dim)
+    field = fem.FieldContainer([displacement])
+    values = displacement.values
+
+    kwargs = dict(
+        centerpoint=-2,
+        rotationpoint=-1,
+        friction=friction,
+        multiplier=50.0,
+        multiplier_tangential=20.0,
+        **kwargs,
+    )
+
+    if kind == "plane":
+        points = np.flatnonzero(np.isclose(mesh.points[:npoints, -1], 1.0))
+        contact = fem.ContactRigidPlane(field, points, normal=normal, **kwargs)
+    else:
+        points = np.arange(npoints)
+        contact = fem.ContactRigidCylinder(
+            field, points, radius=radius, axis=axis, inside=inside, **kwargs
+        )
+
+    def rotate():
+        # the second value of the rotation-point is not used in 2d
+        return 0.1 * rng.standard_normal(dim) * ([1, 0] if dim == 2 else 1)
+
+    # converged state
+    if not inside:
+        values[-2, -1] = -0.05
+    values[:npoints] += 0.01 * rng.standard_normal((npoints, dim))
+    values[-1] = rotate()
+    contact.assemble.vector(field)
+    contact.results.update_statevars()
+
+    # trial state
+    move = 0.02 * rng.standard_normal(dim)
+    if inside:
+        move[0] = 0.12
+    else:
+        move[-1] = -0.1 if dim == 2 else -0.04
+    values[-2] += move
+    values[:npoints] += 0.01 * rng.standard_normal((npoints, dim))
+    values[-1] += rotate()
+
+    return field, contact
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+@pytest.mark.parametrize("kind", ["plane", "cylinder", "tube"])
+@pytest.mark.parametrize("friction", [0.0, 0.05, np.inf])
+@pytest.mark.parametrize("elastic_slip", [None, 2e-2])
+def test_contact_rotation_consistent_stiffness(dim, kind, friction, elastic_slip):
+    "The stiffness matrix with a rotation-point is the derivative of the vector."
+
+    kwargs = dict(elastic_slip=elastic_slip)
+    if kind != "plane":
+        kwargs.update(curvature="trial", inside=kind == "tube")
+
+    field, contact = rotation_model(kind, dim, friction, **kwargs)
+
+    K = contact.assemble.matrix(field).toarray()
+
+    active = contact.results.active
+    active_old = contact.results.statevars["active"]
+
+    # points in contact at the beginning of the increment and new points
+    assert np.any(active & active_old)
+    assert np.any(active & ~active_old)
+
+    K_fd = stiffness_fd(contact, field)
+    assert np.allclose(K, K_fd, rtol=0, atol=1e-6 * np.abs(K_fd).max())
+
+    contact.symmetric = True
+    K_sym = contact.assemble.matrix(field).toarray()
+    assert np.allclose(K_sym, (K + K.T) / 2)
+
+
+@pytest.mark.parametrize("curvature", ["converged", None])
+def test_contact_rotation_curvature(curvature):
+    "The coupling to the rotation-point is consistent for all kinds of the curvature."
+
+    field, contact = rotation_model("cylinder", 3, 0.3, curvature=curvature)
+
+    K = contact.assemble.matrix(field).toarray()
+    K_fd = stiffness_fd(contact, field)
+    atol = 1e-6 * np.abs(K_fd).max()
+
+    assert np.allclose(K[:, -3:], K_fd[:, -3:], rtol=0, atol=atol)
+    assert np.allclose(K[-3:, :], K_fd[-3:, :], rtol=0, atol=atol)
+    assert not np.allclose(K, K_fd, rtol=0, atol=atol)
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+@pytest.mark.parametrize("kind", ["plane", "cylinder"])
+def test_contact_rotation_equilibrium(dim, kind):
+    "The forces and the moment of the rigid surface are in equilibrium."
+
+    field, contact = rotation_model(kind, dim, 0.3)
+    r = contact.assemble.vector(field).toarray().reshape(-1, dim)
+    r = np.pad(r, ((0, 0), (0, 3 - dim)))
+    x = field.region.mesh.points + field[0].values
+    x = np.pad(x - x[-2], ((0, 0), (0, 3 - dim)))
+
+    moment = contact.results.moment
+
+    assert np.linalg.norm(moment) > 1e-3
+    assert np.allclose(r[:-1].sum(axis=0), 0)
+    assert np.allclose(np.cross(x[:-2], r[:-2]).sum(axis=0), -moment)
+
+    if dim == 2:
+        # the residual of the angle is the moment, the second value is not used
+        assert np.allclose(r[-1], [moment[2], 0, 0])
+
+
+@pytest.mark.parametrize("kind", ["plane", "cylinder"])
+def test_contact_rotation_rigid(kind):
+    "The contact forces are rotated by a rotation of the points and the surface."
+
+    field, contact = rotation_model(kind, 3, 0.3)
+    values = field[0].values
+    X = field.region.mesh.points
+
+    r = contact.assemble.vector(field).toarray().reshape(-1, 3)
+    moment = contact.results.moment
+    contact.results.update_statevars()
+
+    # hold the converged state: the forces are equal and the residual of the
+    # rotation-point is the moment (no increment of the rotation)
+    r_hold = contact.assemble.vector(field).toarray().reshape(-1, 3)
+    assert np.allclose(r_hold[:-1], r[:-1])
+    assert np.allclose(r_hold[-1], moment)
+
+    # rotate all points and the surface about the center-point
+    vector = np.array([0.4, -0.7, 0.3])
+    R = expm(np.cross(np.eye(3), vector))
+
+    x = X + values
+    values[:-1] = x[-2] + (x[:-1] - x[-2]) @ R.T - X[:-1]
+    values[-1] += vector
+
+    r_rotated = contact.assemble.vector(field).toarray().reshape(-1, 3)
+
+    assert np.allclose(r_rotated[:-1], r[:-1] @ R.T)
+    assert np.allclose(contact.results.moment, R @ moment)
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_contact_rotation_locked(dim):
+    "A rotation-point without a rotation gives the results of a contact without one."
+
+    mesh = fem.Rectangle(n=6) if dim == 2 else fem.Cube(n=4)
+    center = [0.5, 1.45] if dim == 2 else [0.5, 0.5, 1.45]
+    npoints = mesh.npoints
+    mesh.add_points([center, center])
+    region = fem.RegionQuad(mesh) if dim == 2 else fem.RegionHexahedron(mesh)
+    field = fem.FieldContainer([fem.Field(region, dim=dim)])
+    solid = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=2.0), field)
+
+    contacts = [
+        fem.ContactRigidCylinder(
+            field,
+            np.arange(npoints),
+            centerpoint=-2,
+            radius=0.5,
+            axis=[0, 1, 0] if dim == 3 else None,
+            friction=0.3,
+            items=[solid],
+            rotationpoint=rotationpoint,
+        )
+        for rotationpoint in [None, -1]
+    ]
+
+    for move in [-0.02, -0.05]:
+        field[0].values[-2] = np.append(np.full(dim - 1, -move / 2), move)
+        r = [c.assemble.vector(field).toarray() for c in contacts]
+        K = [c.assemble.matrix(field).toarray() for c in contacts]
+
+        assert np.any(contacts[0].results.active)
+        assert np.allclose(r[0][:-dim], r[1][:-dim])
+        assert np.allclose(K[0][:-dim, :-dim], K[1][:-dim, :-dim])
+
+        for contact in contacts:
+            contact.results.update_statevars()
+
+
+def test_contact_rotation_multipliers():
+    "The normal vectors of a rotated plane are used for the multipliers."
+
+    def multipliers(rotated):
+        mesh = fem.Cube(n=3)
+        mesh.add_points([[1.0, 0.5, 0.5], [1.0, 0.5, 0.5]])
+        displacement = fem.Field(fem.RegionHexahedron(mesh), dim=3)
+        field = fem.FieldContainer([displacement])
+        solid = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=50.0), field)
+
+        # a plane with the normal vector -x, either given or by a rotation of -y
+        points = np.flatnonzero(mesh.x[:-2] == 1)
+        kwargs = dict(centerpoint=-2, rotationpoint=-1, items=[solid])
+        normal = [0, -1, 0] if rotated else [-1, 0, 0]
+        contact = fem.ContactRigidPlane(field, points, normal=normal, **kwargs)
+
+        if rotated:
+            displacement.values[-1, 2] = -np.pi / 2
+
+        return contact.contact_multipliers()
+
+    assert np.allclose(multipliers(rotated=True), multipliers(rotated=False))
+
+
+def rolling_model(friction=0.5):
+    "A cylinder on a strip and the boundaries of its center- and rotation-point."
+
+    mesh = fem.Rectangle(b=(3, 0.5), n=(31, 6))
+    mesh.add_points([[1.0, 1.0], [1.0, 1.0]])
+    displacement = fem.FieldPlaneStrain(fem.RegionQuad(mesh), dim=2)
+    field = fem.FieldContainer([displacement])
+    solid = fem.SolidBody(fem.NeoHooke(mu=1.0, bulk=5.0), field)
+
+    contact = fem.ContactRigidCylinder(
+        field,
+        points=np.isclose(mesh.y, 0.5),
+        centerpoint=-2,
+        rotationpoint=-1,
+        radius=0.5,
+        friction=friction,
+        multiplier=30.0,
+        elastic_slip=5e-3,
+    )
+
+    center = np.zeros(mesh.npoints, dtype=bool)
+    rotation = np.zeros(mesh.npoints, dtype=bool)
+    center[-2] = rotation[-1] = True
+
+    boundaries = {
+        "fixed": fem.Boundary(displacement, fy=0),
+        "x": fem.Boundary(displacement, mask=center, skip=(0, 1)),
+        "y": fem.Boundary(displacement, mask=center, skip=(1, 0)),
+        "r": fem.Boundary(displacement, mask=rotation, skip=(0, 1)),
+    }
+    press = fem.Step(
+        [solid, contact],
+        boundaries=boundaries,
+        ramp={boundaries["y"]: fem.math.linsteps([0, -0.05], num=3)},
+    )
+
+    return field, solid, contact, boundaries, press
+
+
+@pytest.mark.parametrize("case", ["locked", "towed", "driven"])
+def test_contact_rotation_rolling(case):
+    "A cylinder is dragged (locked rotation) or rolls (free or prescribed rotation)."
+
+    field, solid, contact, boundaries, press = rolling_model()
+
+    move, free, table = {
+        "locked": ("x", None, [0, 1]),
+        "towed": ("x", "r", [0, 1]),
+        "driven": ("r", "x", [0, -2]),
+    }[case]
+
+    step = fem.Step(
+        [solid, contact],
+        boundaries={k: v for k, v in boundaries.items() if k != free},
+        ramp={boundaries[move]: fem.math.linsteps(table, num=40)},
+    )
+    fem.Job([press, step], plugins=[fem.CutbackPlugin()]).evaluate(verbose=0)
+
+    x, angle = field[0].values[-2:, 0]
+    normal, tangential = np.abs(
+        contact.assemble.vector(field).toarray().reshape(-1, 2)[-2, ::-1]
+    )
+    assert normal > 0.1
+
+    if case == "locked":
+        assert np.isclose(x, 1) and angle == 0
+        assert tangential > 0.45 * normal
+        assert contact.results.moment[2] > 0
+
+    else:
+        # rolling without slipping: no resistance and no moment
+        assert not np.any(contact.results.slip)
+        assert x > 0.9 and angle < -1.9
+        assert np.isclose(x, -contact.radius * angle, rtol=0.05)
+        assert tangential < 1e-2 * normal
+        assert abs(contact.results.moment[2]) < 1e-2 * normal * contact.radius
+
+        c, s = np.cos(angle), np.sin(angle)
+        R = [[c, -s, 0], [s, c, 0], [0, 0, 1]]
+        assert np.allclose(contact.results.rotation, R)
+
+
+def test_contact_rotation_torque():
+    "A torque at the rotation-point is in equilibrium with the friction forces."
+
+    field, solid, contact, boundaries, press = rolling_model()
+    torque = fem.PointLoad(field, points=[-1])
+
+    boundaries = {k: v for k, v in boundaries.items() if k != "r"}
+    table = fem.math.linsteps([0, -0.02], num=2, axis=0, axes=2)
+    step = fem.Step(
+        [solid, contact, torque], boundaries=boundaries, ramp={torque: table}
+    )
+    fem.Job([press, step]).evaluate(verbose=0)
+
+    # the center-point is fixed and the cylinder is braked by the strip
+    assert np.isclose(contact.results.moment[2], -0.02)
+    assert -0.1 < field[0].values[-1, 0] < 0
+
+
+def test_contact_rotation_checkpoint():
+    "The rotation is part of the checkpoint."
+
+    field, contact = rotation_model("cylinder", 3, 0.3)
+    checkpoint = contact.checkpoint()
+    rotation = contact.results.statevars["rotation"].copy()
+    r = contact.assemble.vector(field).toarray()
+
+    contact.results.update_statevars()
+    assert not np.allclose(contact.results.statevars["rotation"], rotation)
+
+    contact.restore(checkpoint)
+    assert np.allclose(contact.results.statevars["rotation"], rotation)
+    assert np.allclose(contact.results.rotation, rotation)
+    assert np.allclose(contact.assemble.vector(field).toarray(), r)
+
+
+def test_contact_rotation_errors():
+    "Invalid rotation-points raise errors."
+
+    mesh = fem.Rectangle(n=3)
+    mesh.add_points([[0.5, 1.5], [0.5, 1.5]])
+    field = fem.FieldContainer([fem.Field(fem.RegionQuad(mesh), dim=2)])
+
+    for rotationpoint in [-2, mesh.npoints - 2, 0]:
+        with pytest.raises(ValueError):
+            fem.ContactRigidCylinder(
+                field, [0, 1], -2, radius=0.5, rotationpoint=rotationpoint
+            )
+
+    fem.ContactRigidCylinder(field, [0, 1], -2, radius=0.5, rotationpoint=-1)
+    assert len(mesh.points_without_cells) == 0
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+@pytest.mark.parametrize("kind", ["plane", "cylinder"])
+def test_contact_rotation_plot(dim, kind):
+    "Plot rotated rigid surfaces."
+
+    field, contact = rotation_model(kind, dim, 0.3)
+
+    # the values of the rotation-point are not displacements
+    x, rotation = contact._plot_state()
+    assert np.allclose(x[-1], field.region.mesh.points[-1])
+    assert not np.allclose(rotation, np.eye(3))
+    assert np.allclose(contact._plot_state(deformed=False)[1], np.eye(3))
+
+    try:
+        plotter = field.region.mesh.plot(off_screen=True)
+        contact.plot(plotter=plotter)
+        contact.plot(plotter=plotter, deformed=False, show_line=False)
+        contact.plot(plotter=plotter, sym=(True, False, False)[:dim])
+    except ModuleNotFoundError:
+        pass
+
+
 if __name__ == "__main__":
     test_contact_mixed()
     test_contact_isolated()
@@ -1063,3 +1454,19 @@ if __name__ == "__main__":
     test_contact_base()
     test_contact_custom_surface(friction=0.3)
     test_contact_cylinder_job()
+    for kind in ["plane", "cylinder", "tube"]:
+        test_contact_rotation_consistent_stiffness(3, kind, 0.05, 2e-2)
+    test_contact_rotation_curvature("converged")
+    test_contact_rotation_curvature(None)
+    for kind in ["plane", "cylinder"]:
+        test_contact_rotation_rigid(kind)
+        for dim in [2, 3]:
+            test_contact_rotation_equilibrium(dim, kind)
+            test_contact_rotation_plot(dim, kind)
+    test_contact_rotation_locked(dim=3)
+    test_contact_rotation_multipliers()
+    for case in ["locked", "towed", "driven"]:
+        test_contact_rotation_rolling(case)
+    test_contact_rotation_torque()
+    test_contact_rotation_checkpoint()
+    test_contact_rotation_errors()

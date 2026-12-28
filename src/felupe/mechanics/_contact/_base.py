@@ -7,11 +7,30 @@ import numpy as np
 from scipy.sparse import coo_matrix
 
 from .._helpers import Assemble, Results, remove_points_without_cells
+from .._rodrigues import _rotation
+from ._rotation import (
+    _assemble_matrix_rotation,
+    _assemble_vector_rotation,
+    _moment,
+    _rotation_axes,
+    _rotation_increment,
+)
 
 ContactMultipliers = namedtuple("ContactMultipliers", ["normal", "tangential"])
 
 ContactTrial = namedtuple(
-    "ContactTrial", ["contact", "force", "stiffness", "dx", "dx_ref", "active", "slip"]
+    "ContactTrial",
+    [
+        "contact",
+        "force",
+        "stiffness",
+        "dx",
+        "dx_ref",
+        "active",
+        "slip",
+        "stiffness_consistent",
+        "rotation",
+    ],
 )
 
 
@@ -213,6 +232,19 @@ class ContactRigidBase(ABC):
     curvature : str or None, optional
         The gaps for the curvature term of the normal stiffness, either
         ``"converged"``, ``"trial"`` or None. Default is ``"converged"``.
+    rotationpoint : int or None, optional
+        The index of an additional point, whose degrees of freedom are the rotations
+        (in rad) of the rigid surface about the center-point, see the notes below. Its
+        coordinates are not used, i.e. it may be located at the center-point. If None,
+        the rotations are locked. Default is None.
+
+    Attributes
+    ----------
+    results : ContactResults
+        The results of the last evaluation. With a rotation-point, these include the
+        rotation matrix ``results.rotation`` with shape (3, 3) and the moment
+        ``results.moment`` with shape (3,) of the contact forces, which act on the
+        points, w.r.t. the center-point.
 
     Notes
     -----
@@ -222,8 +254,70 @@ class ContactRigidBase(ABC):
     :math:`\boldsymbol{n} = \partial g / \partial \Delta \boldsymbol{x}` and the
     derivatives of the normal vectors w.r.t. the gap vectors (the curvatures)
     :math:`\boldsymbol{H} = \partial \boldsymbol{n} / \partial \Delta \boldsymbol{x}`,
-    or None for a flat surface. The rigid surface does not rotate, i.e. only the
-    translational degrees of freedom of the center-point are coupled.
+    or None for a flat surface. Without a rotation-point, the rigid surface does not
+    rotate, i.e. only the translational degrees of freedom of the center-point are
+    coupled.
+
+    **Rotation of the rigid surface**
+
+    With a rotation-point, the rigid surface rotates about the center-point. The
+    rotation-vector :math:`\boldsymbol{\psi}` are the values of the displacement field at
+    the rotation-point and the rotation matrix :math:`\boldsymbol{R}` is parametrized
+    incrementally, based on the last converged increment, as described in the notes of
+    :class:`~felupe.MultiPointConstraint`. For a rotation about a fixed axis, the values
+    are the angles about this axis, also beyond :math:`2\pi`. For 2d-meshes, the first
+    value is the angle of the rotation about the :math:`z`-axis and the second value is
+    locked by the normal multiplier.
+
+    The contact is evaluated in the reference frame of the rigid body, which rotates
+    with the rigid surface, see Eq. :eq:`contact-rotation`. Hence, the method
+    ``_kinematics(dx)`` of a subclass doesn't depend on the rotation and the reference
+    (stick) gap vectors are attached to the rotating surface, e.g. for a rolling
+    cylinder. The state variables ``results.statevars`` are the gap vectors and the
+    reference gap vectors in the reference frame of the rigid body, the contact flags,
+    the rotation-vector and the rotation matrix.
+
+    ..  math::
+        :label: contact-rotation
+
+        \Delta \bar{\boldsymbol{x}} &= \boldsymbol{R}^T \Delta \boldsymbol{x}
+
+        \boldsymbol{f} &= \boldsymbol{R}\
+            \bar{\boldsymbol{f}}(\Delta \bar{\boldsymbol{x}}), \quad
+        \boldsymbol{K} = \boldsymbol{R}\ \bar{\boldsymbol{K}}\ \boldsymbol{R}^T
+
+    The moment of the contact forces, which act on the points, and the residuals of the
+    rotation-point are given in Eq. :eq:`contact-moment`, with the tangent operator
+    :math:`\boldsymbol{J}` of the exponential map, i.e. the residuals are
+    work-conjugate to the rotation-vector.
+
+    ..  math::
+        :label: contact-moment
+
+        \boldsymbol{m} = -\sum_a \Delta \boldsymbol{x}_a \times \boldsymbol{f}_a,
+        \qquad \boldsymbol{r}_\psi = \boldsymbol{J}^T\ \boldsymbol{m}
+
+    The derivatives of the contact forces w.r.t. a spin
+    :math:`\delta \boldsymbol{\theta} = \boldsymbol{J}\ \delta \boldsymbol{\psi}` of
+    the rigid surface are given by the stiffness blocks :math:`\boldsymbol{K}`, see Eq.
+    :eq:`contact-rotation-stiffness`. For this coupling, the consistent curvature term
+    is always used, independent of the parameter ``curvature``.
+
+    ..  math::
+        :label: contact-rotation-stiffness
+
+        \delta \boldsymbol{f} = \delta \boldsymbol{\theta} \times \boldsymbol{f}
+            - \boldsymbol{K} \left( \delta \boldsymbol{\theta} \times
+            \Delta \boldsymbol{x} \right)
+
+    ..  note::
+
+        A free rotation without a resistance leads to a singular stiffness matrix, e.g.
+        the rotation of a cylinder about its axis without contact or without friction.
+        Prescribe the rotations by a :class:`~felupe.Boundary` until the contact is
+        established and release them in a following :class:`~felupe.Step`. If the
+        rotation-point is located at the center-point, both points must be selected by
+        a mask.
 
     The base class provides the penalty-based normal contact, the Coulomb friction with
     the return mapping from the converged state, the stiffness-based multipliers, the
@@ -312,6 +406,7 @@ class ContactRigidBase(ABC):
         symmetric=False,
         elastic_slip=None,
         curvature="converged",
+        rotationpoint=None,
     ):
         self.field = field
         self.mesh = field.region.mesh
@@ -328,6 +423,23 @@ class ContactRigidBase(ABC):
             self.centerpoint = self.mesh.npoints + self.centerpoint
 
         remove_points_without_cells(self.field, self.centerpoint)
+
+        self.rotationpoint = rotationpoint
+
+        if self.rotationpoint is not None:
+            if self.mesh.dim not in [2, 3]:
+                raise ValueError("A rotation-point requires a 2d- or a 3d-mesh.")
+
+            if self.rotationpoint < 0:
+                self.rotationpoint = self.mesh.npoints + self.rotationpoint
+
+            if self.rotationpoint in [self.centerpoint, *self.points]:
+                raise ValueError(
+                    "The rotation-point must differ from the center-point and the "
+                    "points."
+                )
+
+            remove_points_without_cells(self.field, self.rotationpoint)
 
         self.friction = friction
         self.items = items
@@ -365,9 +477,26 @@ class ContactRigidBase(ABC):
         # initial state variables: gap vectors, reference (stick) gap vectors and
         # contact flags of the last converged increment
         dx = self._gap_vectors()
+        statevars = {}
+
+        if self.rotationpoint is not None:
+            # initial rotation-vector and rotation matrix
+            vector = self._rotation_vector()
+            matrix = _rotation(vector, derivatives=False)
+            statevars = {"rotation_vector": vector, "rotation": matrix}
+
+            self.results.rotation = matrix
+            self.results.moment = np.zeros(3)
+            dx = self._rotate(dx, matrix.T)
+
         active = self._kinematics(dx)[0] < 0.0
 
-        self.results.statevars = {"dx": dx, "dx_ref": dx.copy(), "active": active}
+        self.results.statevars = {
+            "dx": dx,
+            "dx_ref": dx.copy(),
+            "active": active,
+            **statevars,
+        }
         self.results._statevars = None
 
         # trial results of the last evaluation
@@ -387,7 +516,8 @@ class ContactRigidBase(ABC):
         ----------
         dx : (n, dim) ndarray
             The gap vectors :math:`\Delta \boldsymbol{x}` between the points and the
-            center-point in the current configuration.
+            center-point in the current configuration. With a rotation-point, these are
+            given in the reference frame of the rigid body.
 
         Returns
         -------
@@ -413,6 +543,49 @@ class ContactRigidBase(ABC):
             u.dtype, copy=False
         )
 
+    def _rotation_vector(self):
+        "Return the rotation-vector (three components) of the rotation-point."
+
+        values = self.field[0].values[self.rotationpoint].astype(float)
+
+        return values @ _rotation_axes(self.mesh.dim)
+
+    def _current_rotation(self):
+        """Return the rotation of the rigid body for the values of the rotation-point
+        or None without a rotation-point."""
+
+        if self.rotationpoint is None:
+            return None
+
+        statevars = self.results.statevars
+
+        return _rotation_increment(
+            self._rotation_vector(), statevars["rotation_vector"], statevars["rotation"]
+        )
+
+    def _rotate(self, vectors, rotation):
+        "Rotate vectors (n, dim) by a rotation matrix (3, 3)."
+
+        dim = self.mesh.dim
+
+        return (vectors @ rotation[:dim, :dim].T).astype(vectors.dtype, copy=False)
+
+    def _plot_state(self, deformed=True):
+        """Return the points of the mesh and the rotation matrix of the rigid body for
+        a plot. The values of the rotation-point are not displacements."""
+
+        x = self.mesh.points
+        rotation = np.eye(3)
+
+        if deformed:
+            x = x + self.field[0].values
+
+            if self.rotationpoint is not None:
+                x[self.rotationpoint] = self.mesh.points[self.rotationpoint]
+                rotation = self._current_rotation().matrix
+
+        return x, rotation
+
     def checkpoint(self):
         """Return a checkpoint of the state of the contact.
 
@@ -421,7 +594,8 @@ class ContactRigidBase(ABC):
         dict
             A dict with copies of the state variables of the last converged increment
             (the gap vectors, the reference gap vectors of the tangential (frictional)
-            contact and the mask of active contact points) and the multipliers (with
+            contact, the mask of active contact points and, with a rotation-point, the
+            rotation-vector and the rotation matrix) and the multipliers (with
             ``multiplier_update="increment"``, the multipliers of the next increment,
             evaluated after the last converged increment).
 
@@ -457,6 +631,9 @@ class ContactRigidBase(ABC):
         self.results.dx_ref = statevars["dx_ref"].copy()
         self.results.active = statevars["active"].copy()
         self.results.slip = np.zeros(len(self.points), dtype=bool)
+
+        if self.rotationpoint is not None:
+            self.results.rotation = statevars["rotation"].copy()
 
         # the multipliers of the converged increment
         self.multipliers = checkpoint["multipliers"]
@@ -503,7 +680,15 @@ class ContactRigidBase(ABC):
                 blocks -= _condensed_blocks(stiffness, item.field, dof)
 
             # normal and tangential parts of the diagonal blocks
-            normal = self._kinematics(self._gap_vectors())[1]
+            dx = self._gap_vectors()
+            rotation = self._current_rotation()
+
+            if rotation is None:
+                normal = self._kinematics(dx)[1]
+            else:
+                normal = self._kinematics(self._rotate(dx, rotation.matrix.T))[1]
+                normal = self._rotate(normal, rotation.matrix)
+
             stiffness_normal = np.einsum("aij,ai,aj->", blocks, normal, normal)
             stiffness_tangential = np.einsum("aii->", blocks) - stiffness_normal
 
@@ -566,6 +751,11 @@ class ContactRigidBase(ABC):
 
         dx = self._gap_vectors()
         dtype = dx.dtype
+        rotation = self._current_rotation()
+
+        if rotation is not None:
+            # evaluate the contact in the reference frame of the rigid body
+            dx = self._rotate(dx, rotation.matrix.T)
 
         gap, normal, curvature = self._kinematics(dx)
         active = gap < 0.0
@@ -578,6 +768,9 @@ class ContactRigidBase(ABC):
 
         force = np.zeros((m, dim), dtype=dtype)
         stiffness = np.zeros((m, dim, dim), dtype=dtype)
+
+        # missing part of the curvature term for a consistent stiffness
+        missing = np.zeros((m, dim, dim), dtype=dtype)
 
         # multipliers (constant within an increment, except for "iteration")
         multipliers = self._update_multipliers()
@@ -594,6 +787,9 @@ class ContactRigidBase(ABC):
             force += lambda_n * g.reshape(-1, 1) * n
             stiffness += lambda_n * nn
 
+            if H is not None:
+                missing += lambda_n * g.reshape(-1, 1, 1) * H
+
             if H is not None and self.curvature is not None:
                 # curvature term of the normal stiffness, evaluated with the gaps of
                 # the trial state (consistent) or with the gaps of the last converged
@@ -607,6 +803,7 @@ class ContactRigidBase(ABC):
                     )
 
                 stiffness += lambda_n * g_curvature.reshape(-1, 1, 1) * H
+                missing -= lambda_n * g_curvature.reshape(-1, 1, 1) * H
 
             if self.friction > 0.0:
                 dx_c = dx[contact]
@@ -709,17 +906,40 @@ class ContactRigidBase(ABC):
                 # updated (trial) reference gap vectors
                 dx_ref[contact] = dx_c - e_ref
 
+        stiffness_consistent = stiffness + missing
+
         if self.symmetric:
             stiffness = (stiffness + stiffness.transpose(0, 2, 1)) / 2
 
         # trial state variables, these are taken after a converged increment
         self.results._statevars = {"dx": dx, "dx_ref": dx_ref, "active": active}
 
+        if rotation is not None:
+            self.results._statevars["rotation_vector"] = rotation.vector
+            self.results._statevars["rotation"] = rotation.matrix
+            self.results.rotation = rotation.matrix
+
+            # rotate the forces and the stiffness blocks of the rigid body
+            R = rotation.matrix[:dim, :dim].astype(dtype)
+            force = force @ R.T
+            stiffness = R @ stiffness @ R.T
+            stiffness_consistent = R @ stiffness_consistent @ R.T
+
         self.results.dx_ref = dx_ref
         self.results.active = active
         self.results.slip = slip
 
-        return ContactTrial(contact, force, stiffness, dx, dx_ref, active, slip)
+        return ContactTrial(
+            contact=contact,
+            force=force,
+            stiffness=stiffness,
+            dx=dx,
+            dx_ref=dx_ref,
+            active=active,
+            slip=slip,
+            stiffness_consistent=stiffness_consistent,
+            rotation=rotation,
+        )
 
     def _vector(self, field=None, parallel=False):
 
@@ -733,6 +953,19 @@ class ContactRigidBase(ABC):
             size=self.mesh.npoints * self.mesh.dim,
             dtype=trial.dx.dtype,
         )
+
+        if trial.rotation is not None:
+            dx = self._gap_vectors()[trial.contact]
+            self.results.moment = _moment(dx, trial.force)
+            self.results.force += _assemble_vector_rotation(
+                dof=dof[self.rotationpoint],
+                moment=self.results.moment,
+                rotation=trial.rotation,
+                values=self.field[0].values[self.rotationpoint],
+                multiplier=self.multipliers.normal,
+                size=self.mesh.npoints * self.mesh.dim,
+                dtype=trial.dx.dtype,
+            )
 
         return self.results.force
 
@@ -748,5 +981,24 @@ class ContactRigidBase(ABC):
             size=self.mesh.npoints * self.mesh.dim,
             dtype=trial.dx.dtype,
         )
+
+        if trial.rotation is not None:
+            stiffness = _assemble_matrix_rotation(
+                dof=dof[self.points[trial.contact]],
+                dof_center=dof[self.centerpoint],
+                dof_rotation=dof[self.rotationpoint],
+                dx=self._gap_vectors()[trial.contact],
+                forces=trial.force,
+                blocks=trial.stiffness_consistent,
+                rotation=trial.rotation,
+                multiplier=self.multipliers.normal,
+                size=self.mesh.npoints * self.mesh.dim,
+                dtype=trial.dx.dtype,
+            )
+
+            if self.symmetric:
+                stiffness = (stiffness + stiffness.T) / 2
+
+            self.results.stiffness += stiffness
 
         return self.results.stiffness

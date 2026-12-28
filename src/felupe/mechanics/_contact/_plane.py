@@ -30,13 +30,10 @@ class ContactPlane:
             plotter = backend.prepare_plotter(theme=None)
 
         dim = self.mesh.dim
-        x = self.mesh.points
+        x, rotation = self._plot_state(deformed)
 
-        if deformed:
-            x = self.mesh.points + self.field[0].values
-
-        center = np.pad(x[self.centerpoint] - offset * self.normal, (0, 3 - dim))
-        normal = np.pad(self.normal, (0, 3 - dim))
+        normal = rotation @ np.pad(self.normal, (0, 3 - dim))
+        center = np.pad(x[self.centerpoint], (0, 3 - dim)) - offset * normal
 
         dx = (x.max(axis=0) - x.min(axis=0)).max()
 
@@ -135,6 +132,12 @@ class ContactRigidPlane(ContactPlane, ContactRigidBase):
         to 1 % of a characteristic element length of the contact surface. For an
         infinite friction coefficient, :math:`\mu=1` is used for the tangential
         multiplier. If None, the tangential multiplier is constant. Default is None.
+    rotationpoint : int or None, optional
+        The index of an additional point, whose degrees of freedom are the rotations
+        (in rad) of the plane about the center-point, see the notes of
+        :class:`~felupe.mechanics.ContactRigidBase`. Its coordinates are not used, i.e.
+        it may be located at the center-point. If None, the rotations are locked.
+        Default is None.
 
     Notes
     -----
@@ -437,6 +440,7 @@ class ContactRigidPlane(ContactPlane, ContactRigidBase):
         multiplier_update="once",
         symmetric=False,
         elastic_slip=None,
+        rotationpoint=None,
     ):
         dim = field.region.mesh.dim
 
@@ -458,6 +462,7 @@ class ContactRigidPlane(ContactPlane, ContactRigidBase):
             multiplier_update=multiplier_update,
             symmetric=symmetric,
             elastic_slip=elastic_slip,
+            rotationpoint=rotationpoint,
         )
 
     def _kinematics(self, dx):

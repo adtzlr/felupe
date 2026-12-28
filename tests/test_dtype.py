@@ -499,6 +499,9 @@ def test_dtype_contact():
         items = [
             fem.ContactRigidPlane(field, points, center, normal=[-1, 0, 0]),
             fem.ContactRigidCylinder(field, points, center, radius=1.0, axis=[0, 0, 1]),
+            fem.ContactRigidPlane(
+                field, points, center, [-1, 0, 0], friction=0.3, rotationpoint=0
+            ),
         ]
 
         return [(item.assemble.vector(), item.assemble.matrix()) for item in items]

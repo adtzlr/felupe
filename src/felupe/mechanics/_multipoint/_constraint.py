@@ -5,8 +5,8 @@ from scipy.sparse import coo_matrix, csr_matrix
 
 from ...view._backends import backend_of
 from .._helpers import Assemble, Results, remove_points_without_cells
+from .._rodrigues import _rotation
 from ._assembly import _assemble_matrix, _assemble_vector, _dof
-from ._rodrigues import _rotation
 
 
 class MultiPointConstraint:

@@ -28,8 +28,11 @@ def test_gausslegendre():
     q23.plot(off_screen=True)
     q23.plot(off_screen=True, weighted=True)
 
-    assert q23.inv().points.shape == q23.points.shape
-    assert np.allclose(q23.weights, q23.inv().weights)
+    with pytest.warns(DeprecationWarning):
+        q23inv = q23.inv()
+
+    assert q23inv.points.shape == q23.points.shape
+    assert np.allclose(q23.weights, q23inv.weights)
 
     with pytest.raises(ValueError):
         fem.GaussLegendre(order=1, dim=4)
@@ -55,8 +58,11 @@ def test_gausslegendre_boundary():
         assert np.isclose(q23.weights.sum(), 4)
 
     q23 = fem.GaussLegendreBoundary(order=2, dim=3)
-    assert q23.inv().points.shape == q23.points.shape
-    assert np.allclose(q23.weights, q23.inv().weights)
+    with pytest.warns(DeprecationWarning):
+        q23inv = q23.inv()
+
+    assert q23inv.points.shape == q23.points.shape
+    assert np.allclose(q23.weights, q23inv.weights)
 
     with pytest.raises(ValueError):
         fem.GaussLegendreBoundary(order=1, dim=4)

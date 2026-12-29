@@ -890,9 +890,10 @@ def test_extrapolate():
     assert not np.any(np.isnan(projected))
     assert np.all([np.allclose(np.eye(3), res) for res in projected])
 
-    # this is wrong
-    with pytest.raises(ValueError):
-        projected = fem.tools.extrapolate(values, region, average=True)
+    # more quadrature points than points per cell (least-squares fit)
+    projected = fem.tools.extrapolate(values, region, average=True)
+    assert projected.shape == (mesh.npoints, 3, 3)
+    assert np.all([np.allclose(np.eye(3), res) for res in projected])
 
     # cube (tetra)
     mesh = fem.Cube(n=2)
@@ -926,9 +927,56 @@ def test_extrapolate():
     assert not np.any(np.isnan(projected))
     assert np.all([np.allclose(np.eye(3), res) for res in projected])
 
-    # this is wrong
-    with pytest.raises(ValueError):
-        projected = fem.tools.extrapolate(values, region, average=True)
+    # more quadrature points than points per cell (least-squares fit)
+    projected = fem.tools.extrapolate(values, region, average=True)
+    assert projected.shape == (mesh.npoints, 3, 3)
+    assert np.all([np.allclose(np.eye(3), res) for res in projected])
+
+
+def test_extrapolate_polynomials():
+    def check(region, f):
+        "Values in the span of the shape functions are extrapolated exactly."
+        x = np.einsum("aci,aqc->iqc", region.mesh.points[region.mesh.cells.T], region.h)
+        points = region.mesh.points
+
+        projected = fem.tools.extrapolate(f(x), region, average=True)
+        assert np.allclose(projected, f(points.T))
+
+        projected = fem.tools.extrapolate(f(x), region, average=False)
+        assert np.allclose(projected, f(points[region.mesh.cells.ravel()].T))
+
+    # arbitrary-order lagrange regions in 1d, 2d and 3d
+    for order in [1, 2, 3, 4]:
+        # two line cells with permuted points (vertices first)
+        points = np.linspace(0, 1, 2 * order + 1).reshape(-1, 1)
+        cells = order * np.arange(2).reshape(-1, 1) + [0, order, *range(1, order)]
+        meshes = [
+            fem.Mesh(points, cells, cell_type="line"),
+            fem.mesh.RectangleArbitraryOrderQuad(order=order),
+            fem.mesh.CubeArbitraryOrderHexahedron(order=order),
+        ]
+
+        for dim, mesh in enumerate(meshes, start=1):
+            exponents = list(np.ndindex((order + 1,) * dim))
+            coeffs = np.random.default_rng(order).normal(size=len(exponents))
+
+            def f(x):
+                return sum(
+                    c * np.prod([x[i] ** e[i] for i in range(dim)], axis=0)
+                    for c, e in zip(coeffs, exponents)
+                )
+
+            check(fem.RegionLagrange(mesh, order=order, dim=dim), f)
+
+    # serendipity elements (more quadrature points than points per cell)
+    def f(x):
+        return 1 + x[0] - 2 * x[1] + x[0] ** 2 * x[1] - x[0] * x[1] ** 2
+
+    mesh = fem.Rectangle(n=3).convert(order=2)
+    check(fem.RegionQuadraticQuad(mesh), f)
+
+    mesh = fem.Cube(n=3).convert(order=2)
+    check(fem.RegionQuadraticHexahedron(mesh), f)
 
 
 def test_resize():
@@ -959,4 +1007,5 @@ if __name__ == "__main__":
     test_project_solver()
     test_topoints()
     test_extrapolate()
+    test_extrapolate_polynomials()
     test_resize()

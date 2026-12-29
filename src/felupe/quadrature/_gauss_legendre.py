@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import warnings
 from string import ascii_lowercase
 
 import numpy as np
@@ -21,8 +22,8 @@ class GaussLegendre(Scheme):
         The dimension of the quadrature region.
     permute : bool, optional
         Permute the quadrature points according to the cell point orderings (default is
-        True). This is supported for two and three dimensions as well as first and
-        second order schemes. Otherwise this flag is silently ignored.
+        True), e.g. as required by :func:`~felupe.topoints`. This is supported for two
+        and three dimensions. Otherwise this flag is silently ignored.
 
     Notes
     -----
@@ -130,7 +131,18 @@ class GaussLegendre(Scheme):
         super().__init__(points, weights)
 
     def inv(self):
-        "Return the inverse quadrature scheme."
+        """Return the inverse quadrature scheme.
+
+        ..  deprecated:: 12.8.0
+            This method emits a :class:`DeprecationWarning` and will be removed in
+            13.0.0. It is not used by :func:`~felupe.tools.extrapolate` anymore.
+        """
+
+        warnings.warn(
+            "`GaussLegendre.inv()` is deprecated and will be removed in v13.0.0.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
 
         points = self.points.copy()
         points[self.points != 0] = 1 / points[self.points != 0]

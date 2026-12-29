@@ -123,14 +123,14 @@ def test_tetra():
     q.plot(off_screen=True, weighted=True)
 
     with pytest.raises(NotImplementedError):
-        fem.TetrahedronQuadrature(order=4)
+        fem.TetrahedronQuadrature(order=6)
 
 
 def test_tetra_exactness():
     from itertools import product
     from math import factorial
 
-    for order, npoints in zip([1, 2, 3, 5], [1, 4, 5, 14]):
+    for order, npoints in zip([1, 2, 3, 4, 5], [1, 4, 5, 14, 14]):
         q = fem.TetrahedronQuadrature(order=order)
         assert q.points.shape == (npoints, 3)
 

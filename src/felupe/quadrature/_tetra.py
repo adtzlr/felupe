@@ -9,7 +9,7 @@ from ._triangle import Triangle
 
 
 class Tetrahedron(Scheme):
-    r"""A quadrature scheme suitable for Tetrahedrons of order 1, 2, 3 or 5 on the
+    r"""A quadrature scheme suitable for Tetrahedrons of order 1, 2, 3, 4 or 5 on the
     interval :math:`[0, 1]`.
 
     Parameters
@@ -29,7 +29,8 @@ class Tetrahedron(Scheme):
     with quadrature points :math:`x_q` and corresponding weights :math:`w_q` [1]_, [2]_.
     A scheme of order :math:`p` integrates all polynomials of degree :math:`p` exactly.
     The scheme of order 3 has a negative weight at the centroid. The scheme of order 5
-    with 14 points is taken from [2]_.
+    with 14 points is taken from [2]_. There is no dedicated scheme of order 4, the
+    scheme of order 5 is used instead.
 
     Examples
     --------
@@ -102,7 +103,7 @@ class Tetrahedron(Scheme):
             )
             scheme.weights = np.array([d, d, d, d, -4 / 30])
 
-        elif order == 5:
+        elif order in [4, 5]:
             a = 0.0927352503108912
             b = 1 - 3 * a
             c = 0.3108859192633006
@@ -122,7 +123,7 @@ class Tetrahedron(Scheme):
             scheme.weights = np.array([g, g, g, g, h, h, h, h, i, i, i, i, i, i])
 
         else:
-            raise NotImplementedError("order must be either 1, 2, 3 or 5.")
+            raise NotImplementedError("order must be either 1, 2, 3, 4 or 5.")
 
         super().__init__(scheme.points, scheme.weights)
 

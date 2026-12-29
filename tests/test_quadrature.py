@@ -38,6 +38,19 @@ def test_gausslegendre():
         fem.GaussLegendre(order=1, dim=4)
 
 
+def test_gausslegendre_permute():
+    # the ordering of the quadrature points matches the ordering of the cell points
+    for dim in [1, 2, 3]:
+        for order in [1, 2, 3, 4]:
+            q = fem.GaussLegendre(order=order, dim=dim)
+            element = fem.ArbitraryOrderLagrangeElement(order=order, dim=dim)
+
+            for a, b in zip(q.points.T, element.points.T):
+                assert np.array_equal(
+                    np.argsort(a, kind="stable"), np.argsort(b, kind="stable")
+                )
+
+
 def test_gausslegendre_boundary():
     with pytest.raises(ValueError):
         q11 = fem.GaussLegendreBoundary(order=1, dim=1)
@@ -189,6 +202,7 @@ def test_sphere():
 
 if __name__ == "__main__":
     test_gausslegendre()
+    test_gausslegendre_permute()
     test_gausslegendre_boundary()
     test_gausslobatto_boundary()
     test_gausslobatto()

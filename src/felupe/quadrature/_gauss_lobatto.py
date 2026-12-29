@@ -78,10 +78,6 @@ class GaussLobatto(Scheme):
         degree :math:`2n-3` polynomials exactly.
     dim : int
         The dimension of the quadrature region.
-    permute : bool, optional
-        Permute the quadrature points according to the cell point orderings (default is
-        True). This is supported for two and three dimensions as well as first and
-        second order schemes. Otherwise this flag is silently ignored.
 
     Notes
     -----
@@ -177,9 +173,6 @@ class GaussLobattoBoundary(GaussLobatto):
         degree :math:`2n-3` polynomials exactly.
     dim : int
         The dimension of the quadrature region.
-    permute : bool, optional
-        Permute the quadrature points according to the cell point orderings (default is
-        True).
 
     Notes
     -----

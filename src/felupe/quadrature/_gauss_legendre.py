@@ -5,7 +5,7 @@ from string import ascii_lowercase
 
 import numpy as np
 
-from ..element import lagrange_hexahedron, lagrange_quad
+from ..element import lagrange_hexahedron, lagrange_line, lagrange_quad
 from ._scheme import Scheme
 
 
@@ -22,8 +22,7 @@ class GaussLegendre(Scheme):
         The dimension of the quadrature region.
     permute : bool, optional
         Permute the quadrature points according to the cell point orderings (default is
-        True), e.g. as required by :func:`~felupe.topoints`. This is supported for two
-        and three dimensions. Otherwise this flag is silently ignored.
+        True), e.g. as required by :func:`~felupe.topoints`.
 
     Notes
     -----
@@ -101,7 +100,10 @@ class GaussLegendre(Scheme):
         weights = np.einsum(", ".join(idx), *([w] * dim)).ravel()
         sort = None
 
-        if permute and order == 1 and dim == 2:
+        if permute and order > 1 and dim == 1:
+            sort = lagrange_line(order=order)
+
+        elif permute and order == 1 and dim == 2:
             sort = [0, 1, 3, 2]
 
         elif permute and order == 1 and dim == 3:

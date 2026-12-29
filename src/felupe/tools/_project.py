@@ -135,11 +135,15 @@ def extrapolate(values, region, average=True, mean=False):
     The matrix :math:`H_{qa} = h_a(x_q)` is the same for all cells and its
     pseudo-inverse :math:`\boldsymbol{H}^+` is the inverse if the number of quadrature
     points equals the number of points per cell. Values in the span of the shape
-    functions are extrapolated exactly. With more quadrature points than points
-    per cell, the values at the points are a least-squares fit. With fewer quadrature
-    points, the interpolation is not unique and the values with the smallest norm are
-    taken. Use :func:`~felupe.project` or a quadrature scheme with more points
-    instead.
+    functions are extrapolated exactly. With more quadrature points than points per
+    cell, the values at the points are a least-squares fit.
+
+    With fewer quadrature points than points per cell, the extrapolation is not unique
+    and a :class:`ValueError` is raised, e.g. for :class:`~felupe.RegionTetra`,
+    :class:`~felupe.RegionTetraMINI` and :class:`~felupe.RegionQuadraticTetra` with
+    their default quadrature schemes. Take the cell-means with ``mean=True``, use
+    :func:`~felupe.project` or a quadrature scheme with enough points instead, e.g.
+    ``TetrahedronQuadrature(order=5)``.
 
     The extrapolation is local, i.e. cell by cell. In contrast to
     :func:`~felupe.project`, no global equation system is solved.
@@ -164,6 +168,15 @@ def extrapolate(values, region, average=True, mean=False):
     else:
         # pseudo-inverse of the shape functions evaluated at the quadrature points
         H = region.h[..., 0].T
+
+        if len(H) < points_per_cell:
+            raise ValueError(
+                f"Too few quadrature points ({len(H)}) for the extrapolation to the "
+                f"points per cell ({points_per_cell}). Take the cell-means with "
+                "`extrapolate(mean=True)`, use `project()` or a quadrature scheme "
+                "with enough points."
+            )
+
         values = np.einsum("aq,...qc->...ac", np.linalg.pinv(H), values)
 
     values = values.reshape(size, points_per_cell, -1)

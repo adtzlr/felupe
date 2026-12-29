@@ -978,6 +978,42 @@ def test_extrapolate_polynomials():
     mesh = fem.Cube(n=3).convert(order=2)
     check(fem.RegionQuadraticHexahedron(mesh), f)
 
+    # tetrahedrons with enough quadrature points
+    def linear(x):
+        return 1 + x[0] - 2 * x[1] + x[2]
+
+    def quadratic(x):
+        return linear(x) + x[0] * x[1] - x[2] ** 2
+
+    mesh = fem.Cube(n=3).triangulate()
+    quadrature = fem.TetrahedronQuadrature(order=2)
+    check(fem.RegionTetra(mesh, quadrature=quadrature), linear)
+
+    mesh = mesh.add_midpoints_edges()
+    quadrature = fem.TetrahedronQuadrature(order=5)
+    check(fem.RegionQuadraticTetra(mesh, quadrature=quadrature), quadratic)
+
+
+def test_extrapolate_too_few_quadrature_points():
+    triangles = fem.Rectangle(n=3).triangulate()
+    tetras = fem.Cube(n=3).triangulate()
+
+    for region in [
+        fem.RegionTriangle(triangles),
+        fem.RegionTriangleMINI(triangles.add_midpoints_faces()),
+        fem.RegionQuadraticTriangle(triangles.add_midpoints_edges()),
+        fem.RegionTetra(tetras),
+        fem.RegionTetraMINI(tetras.add_midpoints_volumes()),
+        fem.RegionQuadraticTetra(tetras.add_midpoints_edges()),
+    ]:
+        values = np.ones((region.quadrature.npoints, region.mesh.ncells))
+
+        with pytest.raises(ValueError):
+            fem.tools.extrapolate(values, region)
+
+        projected = fem.tools.extrapolate(values, region, mean=True)
+        assert np.allclose(projected, 1)
+
 
 def test_resize():
     from scipy.sparse import csr_matrix
@@ -1008,4 +1044,5 @@ if __name__ == "__main__":
     test_topoints()
     test_extrapolate()
     test_extrapolate_polynomials()
+    test_extrapolate_too_few_quadrature_points()
     test_resize()

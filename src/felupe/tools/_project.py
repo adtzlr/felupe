@@ -15,7 +15,6 @@ from ..element import (
 from ..field import Field
 from ..quadrature import Tetrahedron as TetrahedronQuadrature
 from ..quadrature import Triangle as TriangleQuadrature
-from ..region import Region
 from ..solve import FElupeSolver
 
 
@@ -98,8 +97,8 @@ def topoints(values, region, average=True, mean=False):
 
 
 def extrapolate(values, region, average=True, mean=False):
-    """Extrapolate (and optionally average) an array with values at quadrature points to
-    mesh-points.
+    r"""Extrapolate (and optionally average) an array with values at quadrature points
+    to mesh-points.
 
     Parameters
     ----------
@@ -118,72 +117,71 @@ def extrapolate(values, region, average=True, mean=False):
     Returns
     -------
     Field.values : ndarray of shape (p, ...)
-        Array of values projected to the mesh-points ``p``.
+        Array of values extrapolated to the mesh-points ``p``.
+
+    Notes
+    -----
+    The values :math:`\hat{u}_a` at the points of a cell are the ones whose
+    interpolation by the shape functions :math:`h_a` matches the values :math:`v_q` at
+    the quadrature points, see Eq. :eq:`extrapolate`.
+
+    ..  math::
+        :label: extrapolate
+
+        \sum_a h_a(x_q)\ \hat{u}_a = v_q
+        \quad \rightarrow \quad
+        \hat{u}_a = \sum_q \left( \boldsymbol{H}^+ \right)_{aq}\ v_q
+
+    The matrix :math:`H_{qa} = h_a(x_q)` is the same for all cells and its
+    pseudo-inverse :math:`\boldsymbol{H}^+` is the inverse if the number of quadrature
+    points equals the number of points per cell. Values in the span of the shape
+    functions are extrapolated exactly. With more quadrature points than points
+    per cell, the values at the points are a least-squares fit. With fewer quadrature
+    points, the interpolation is not unique and the values with the smallest norm are
+    taken. Use :func:`~felupe.project` or a quadrature scheme with more points
+    instead.
+
+    The extrapolation is local, i.e. cell by cell. In contrast to
+    :func:`~felupe.project`, no global equation system is solved.
+
+    See Also
+    --------
+    felupe.topoints : Shift given values at quadrature-points to mesh-points.
+    felupe.project : Project given values at quadrature-points to mesh-points.
     """
 
-    dim = values.shape[:-2]
-    size = int(np.prod(dim))
-    weights = region.quadrature.weights
+    shape = values.shape[:-2]  # tensor-components
+    size = int(np.prod(shape))  # tensor-size (int for empty tuple)
+    points_per_cell = region.mesh.cells.shape[1]
 
     if mean:
-        weights = region.quadrature.weights
-
-        # np.average(keepdims=True) requires numpy >= 1.23.0
-        values = np.average(values, axis=-2, weights=weights)
-        values = np.expand_dims(values, axis=-2)
-
-        # broadcast mean values to number of points-per-cell
-        points_per_cell = region.mesh.cells.shape[1]
-        values = np.broadcast_to(values, (*dim, points_per_cell, values.shape[-1]))
-
-    # transpose values
-    idx = np.arange(len(values.shape))
-    idx[: len(dim)] = idx[: len(dim)][::-1]
-    values = values.transpose(idx)
-
-    # reshape from (shape, nint.points, nelements) to 1d-values
-    u = values.T.reshape(-1, size)
-
-    # disconnect the mesh
-    m = region.mesh.disconnect()
-
-    if mean:
-        # region on disconnected mesh with original quadrature scheme
-        # a single-point quadrature would be sufficient
-        # but would require additional (not available) information
-        r = Region(m, region.element, region.quadrature, grad=False)
+        # broadcast the cell-means to the points of the cells
+        values = np.average(values, axis=-2, weights=region.quadrature.weights)
+        values = np.broadcast_to(
+            np.expand_dims(values, axis=-2),
+            (*shape, points_per_cell, values.shape[-1]),
+        )
     else:
-        # region on disconnected mesh with inverse quadrature scheme
-        r = Region(m, region.element, region.quadrature.inv(), grad=False)
+        # pseudo-inverse of the shape functions evaluated at the quadrature points
+        H = region.h[..., 0].T
+        values = np.einsum("aq,...qc->...ac", np.linalg.pinv(H), values)
 
-    # field for values on disconnected mesh; project values to mesh-points
-    f = Field(r, dim=size, values=u)
-    v = f.interpolate()
-
-    if mean:
-        # due to the usage of the original quadrature scheme the averaging must be
-        # applied again
-        # np.average(keepdims=True) requires numpy >= 1.23.0
-        v = np.average(v, axis=-2, weights=weights).reshape(size, 1, -1)
-
-        # broadcast averaged values to match the number of element-points
-        shape = np.array([*v.shape[:-2], len(region.element.points), v.shape[-1]])
-        v = np.broadcast_to(v, shape=shape)
+    values = values.reshape(size, points_per_cell, -1)
 
     if average:
         # create dummy field for values on original mesh
         # (used for calculation of sparse-matrix indices)
-        g = Field(region, dim=size)
+        field = Field(region, dim=size)
 
         # average values
-        w = sparsematrix(
-            (v.T.ravel(), g.indices.ai), shape=(size * region.mesh.npoints, 1)
+        out = sparsematrix(
+            (values.T.ravel(), field.indices.ai), shape=(size * region.mesh.npoints, 1)
         ).toarray().reshape(-1, size) / region.mesh.cells_per_point.reshape(-1, 1)
 
     else:
-        w = v.T
+        out = values.T
 
-    return w.reshape(-1, *dim)
+    return out.reshape(-1, *shape)
 
 
 def project(values, region, average=True, mean=False, dV=None, solver=None):

@@ -126,6 +126,32 @@ def test_tetra():
         fem.TetrahedronQuadrature(order=4)
 
 
+def test_tetra_exactness():
+    from itertools import product
+    from math import factorial
+
+    for order, npoints in zip([1, 2, 3, 5], [1, 4, 5, 14]):
+        q = fem.TetrahedronQuadrature(order=order)
+        assert q.points.shape == (npoints, 3)
+
+        # all quadrature points are located inside the tetrahedron
+        assert np.all(q.points >= 0)
+        assert np.all(q.points.sum(axis=1) <= 1)
+
+        # all monomials x^i y^j z^k with i + j + k <= order are integrated exactly
+        for i, j, k in product(range(order + 1), repeat=3):
+            if i + j + k <= order:
+                x, y, z = q.points.T
+                value = np.sum(q.weights * x**i * y**j * z**k)
+                exact = (
+                    factorial(i)
+                    * factorial(j)
+                    * factorial(k)
+                    / factorial(i + j + k + 3)
+                )
+                assert np.isclose(value, exact, rtol=1e-12, atol=0)
+
+
 def test_triangle_boundary():
     for order, npoints in zip([1, 2, 3, 5], [1, 2, 2, 3]):
         q = fem.TriangleBoundaryQuadrature(order=order)
@@ -162,6 +188,7 @@ if __name__ == "__main__":
     test_gausslobatto()
     test_triangle()
     test_tetra()
+    test_tetra_exactness()
     test_triangle_boundary()
     test_tetra_boundary()
     test_sphere()

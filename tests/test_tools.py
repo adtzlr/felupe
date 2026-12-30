@@ -994,25 +994,101 @@ def test_extrapolate_polynomials():
     check(fem.RegionQuadraticTetra(mesh, quadrature=quadrature), quadratic)
 
 
-def test_extrapolate_too_few_quadrature_points():
+def test_extrapolate_lower_order():
+    def constant(x):
+        return 2 + 0 * x[0]
+
+    def linear(x):
+        return 1 + 2 * x[0] - x[1] + 3 * x[-1]
+
+    def bilinear(x):
+        return linear(x) + x[0] * x[1]
+
+    def trilinear(x):
+        return bilinear(x) - x[0] * x[1] * x[2]
+
+    def biquadratic(x):
+        return bilinear(x) - x[0] ** 2 * x[1] ** 2
+
     triangles = fem.Rectangle(n=3).triangulate()
     tetras = fem.Cube(n=3).triangulate()
+    quads = fem.Rectangle(n=3).convert(order=2)
+    hexahedrons = fem.Cube(n=3).convert(order=2)
+    lagrange = fem.mesh.RectangleArbitraryOrderQuad(order=3)
 
-    for region in [
-        fem.RegionTriangle(triangles),
-        fem.RegionTriangleMINI(triangles.add_midpoints_faces()),
-        fem.RegionQuadraticTriangle(triangles.add_midpoints_edges()),
-        fem.RegionTetra(tetras),
-        fem.RegionTetraMINI(tetras.add_midpoints_volumes()),
-        fem.RegionQuadraticTetra(tetras.add_midpoints_edges()),
+    quadratic_triangles = triangles.add_midpoints_edges()
+    quadratic_tetras = tetras.add_midpoints_edges()
+
+    # fewer quadrature points than points per cell
+    for region, f in [
+        (fem.RegionTriangle(triangles), constant),
+        (fem.RegionTetra(tetras), constant),
+        (fem.RegionTriangleMINI(triangles.add_midpoints_faces()), linear),
+        (fem.RegionTetraMINI(tetras.add_midpoints_volumes()), linear),
+        (fem.RegionQuadraticTriangle(quadratic_triangles), linear),
+        (
+            fem.RegionQuadraticTriangle(
+                quadratic_triangles, quadrature=fem.TriangleQuadrature(order=3)
+            ),
+            linear,
+        ),
+        (fem.RegionQuadraticTetra(quadratic_tetras), linear),
+        (
+            fem.RegionQuadraticTetra(
+                quadratic_tetras, quadrature=fem.TetrahedronQuadrature(order=3)
+            ),
+            linear,
+        ),
+        (
+            fem.RegionQuadraticQuad(quads, quadrature=fem.GaussLegendre(1, 2)),
+            bilinear,
+        ),
+        (
+            fem.RegionQuadraticHexahedron(
+                hexahedrons, quadrature=fem.GaussLegendre(1, 3)
+            ),
+            trilinear,
+        ),
+        (
+            fem.RegionLagrange(
+                lagrange, order=3, dim=2, quadrature=fem.GaussLegendre(2, 2)
+            ),
+            biquadratic,
+        ),
     ]:
-        values = np.ones((region.quadrature.npoints, region.mesh.ncells))
+        points = region.mesh.points
+        cells = region.mesh.cells
+        assert region.quadrature.npoints < cells.shape[1]
 
-        with pytest.raises(ValueError):
-            fem.tools.extrapolate(values, region)
+        # the bubble of a MINI element doesn't interpolate the geometry
+        a = getattr(region.element, "geometry_points", None)
+        a = np.arange(cells.shape[1]) if a is None else a
+        x = np.einsum("aci,aqc->iqc", points[cells.T[a]], region.h[a])
 
-        projected = fem.tools.extrapolate(values, region, mean=True)
-        assert np.allclose(projected, 1)
+        # values with trailing tensor-components
+        values = np.stack([f(x), -f(x)])
+        projected = fem.tools.extrapolate(values, region, average=False)
+        projected = projected.reshape(*cells.shape, 2)
+
+        expected = f(points[cells].transpose(2, 0, 1))
+        bubbles = np.setdiff1d(np.arange(cells.shape[1]), a)
+        expected[:, bubbles] = 0  # amplitudes of the bubbles
+
+        assert np.allclose(projected[..., 0], expected)
+        assert np.allclose(projected[..., 1], -expected)
+
+        averaged = fem.tools.extrapolate(values, region, average=True)
+        assert np.allclose(averaged[cells], projected)
+
+    # the quadrature points on a face don't define a linear polynomial in the cell
+    region = fem.RegionHexahedronBoundary(fem.Cube(n=3))
+    values = np.ones((region.quadrature.npoints, region.mesh.ncells))
+
+    with pytest.raises(ValueError):
+        fem.tools.extrapolate(values, region)
+
+    projected = fem.tools.extrapolate(values, region, mean=True, average=False)
+    assert np.allclose(projected, 1)
 
 
 def test_resize():
@@ -1044,5 +1120,5 @@ if __name__ == "__main__":
     test_topoints()
     test_extrapolate()
     test_extrapolate_polynomials()
-    test_extrapolate_too_few_quadrature_points()
+    test_extrapolate_lower_order()
     test_resize()

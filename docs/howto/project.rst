@@ -28,7 +28,8 @@ methods may be used to *move* the cell-data to the mesh-points.
 
 * With :func:`~felupe.tools.extrapolate`, the cell-values are extrapolated to the mesh-
   points by evaluating the cell-values at the quadrature points of the cells and
-  extrapolating them to the mesh-points.
+  extrapolating them to the mesh-points. If a cell has fewer quadrature points than
+  points, a polynomial of lower order is extrapolated.
   
 * With :func:`~felupe.project`, the cell-values are projected to the mesh-points by
   solving a least-squares problem.

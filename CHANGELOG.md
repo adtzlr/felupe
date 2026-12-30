@@ -3,6 +3,9 @@ All notable changes to this project, starting from the latest release, will be d
 
 ## [Unreleased]
 
+### Added
+- Extrapolate a polynomial of lower order in `tools.extrapolate()` if a cell has fewer quadrature points than points. Before, a `ValueError` was raised. The highest order which is uniquely defined by the quadrature points is taken, e.g. constant for `RegionTriangle` and `RegionTetra`, linear for the MINI and the quadratic triangle and tetrahedron regions with their default quadrature schemes and bilinear or trilinear for `RegionQuadraticQuad` and `RegionQuadraticHexahedron` with reduced integration. The values at the bubble-points of MINI regions are the amplitudes of the bubbles, i.e. zero. A `ValueError` is still raised if several quadrature points don't define a linear polynomial, e.g. for `RegionHexahedronBoundary`.
+
 ## [12.8.0] - 2026-12-29
 
 ### Added

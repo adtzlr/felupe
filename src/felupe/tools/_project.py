@@ -97,8 +97,7 @@ def topoints(values, region, average=True, mean=False):
 
 
 def _extrapolation_matrix(region):
-    """Return the matrix which extrapolates the values at the quadrature points of a
-    cell to the points of the cell, see :func:`~felupe.tools.extrapolate`."""
+    "Return the matrix to extrapolate from the quadrature points to the cell points."
 
     # shape functions evaluated at the quadrature points
     H = region.h[..., 0].T
@@ -176,21 +175,18 @@ def extrapolate(values, region, average=True, mean=False):
         \quad \rightarrow \quad
         \hat{u}_a = \sum_q \left( \boldsymbol{H}^+ \right)_{aq}\ v_q
 
-    The matrix :math:`H_{qa} = h_a(x_q)` is the same for all cells and its
-    pseudo-inverse :math:`\boldsymbol{H}^+` is the inverse if the number of quadrature
-    points equals the number of points per cell. Values in the span of the shape
-    functions are extrapolated exactly. With more quadrature points than points per
-    cell, the values at the points are a least-squares fit.
+    The pseudo-inverse :math:`\boldsymbol{H}^+` of :math:`H_{qa} = h_a(x_q)` is the same
+    for all cells. Values in the span of the shape functions are extrapolated exactly.
+    With more quadrature points than points per cell, the values are a least-squares
+    fit.
 
-    With fewer quadrature points than points per cell, a polynomial of lower order is
-    extrapolated. Its order is the highest one which is uniquely defined by the
-    quadrature points, e.g. constant for :class:`~felupe.RegionTetra`, linear for
-    :class:`~felupe.RegionTetraMINI` and :class:`~felupe.RegionQuadraticTetra` and
-    trilinear for a :class:`~felupe.RegionQuadraticHexahedron` with reduced integration.
-    The values at the bubble-points of MINI elements are the amplitudes of the bubbles,
-    i.e. zero for a linear polynomial. A :class:`ValueError` is raised if several
-    quadrature points don't define a linear polynomial, e.g. on the faces of a
+    With fewer quadrature points than points per cell, the polynomial of the highest
+    order which is uniquely defined by the quadrature points is extrapolated, e.g. a
+    linear one for :class:`~felupe.RegionQuadraticTetra`. A :class:`ValueError` is
+    raised if several quadrature points don't define a linear polynomial, e.g. for
     :class:`~felupe.RegionHexahedronBoundary`.
+
+    The values at the bubble-points of MINI elements are the amplitudes of the bubbles.
 
     The extrapolation is local, i.e. cell by cell. In contrast to
     :func:`~felupe.project`, no global equation system is solved.

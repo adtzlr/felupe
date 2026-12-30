@@ -137,7 +137,7 @@ class GaussLegendre(Scheme):
 
         ..  deprecated:: 12.8.0
             This method emits a :class:`DeprecationWarning` and will be removed in
-            13.0.0. It is not used by :func:`~felupe.tools.extrapolate` anymore.
+            13.0.0.
         """
 
         warnings.warn(

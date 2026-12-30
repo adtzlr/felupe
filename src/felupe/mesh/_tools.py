@@ -897,16 +897,10 @@ def merge_duplicate_points(points, cells, cell_type, decimals=None):
         axis=0,
     )
 
-    original = np.arange(len(points))
-
-    mask = inverse.ravel() != original
-    find = original[mask]
-    replace = inverse[mask]
-
-    cells_new = cells.copy()
-
-    for i, j in zip(find, replace):
-        cells_new[cells == i] = j
+    # ``inverse`` already maps every old point index to its new index. Apply
+    # that map to the connectivity array in one vectorized operation instead
+    # of rescanning all cells once for every duplicated point.
+    cells_new = inverse[cells].astype(cells.dtype, copy=False)
 
     return points_new, cells_new, cell_type
 

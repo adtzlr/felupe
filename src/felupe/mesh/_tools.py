@@ -897,10 +897,8 @@ def merge_duplicate_points(points, cells, cell_type, decimals=None):
         axis=0,
     )
 
-    # ``inverse`` already maps every old point index to its new index. Apply
-    # that map to the connectivity array in one vectorized operation instead
-    # of rescanning all cells once for every duplicated point.
-    cells_new = inverse[cells].astype(cells.dtype, copy=False)
+    # map the old to the new point indices
+    cells_new = inverse.ravel()[cells].astype(cells.dtype, copy=False)
 
     return points_new, cells_new, cell_type
 

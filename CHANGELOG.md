@@ -6,6 +6,9 @@ All notable changes to this project, starting from the latest release, will be d
 ### Added
 - Extrapolate a polynomial of lower order in `tools.extrapolate()` if a cell has fewer quadrature points than points (#1404), e.g. a linear one for `RegionQuadraticTetra`. Before, a `ValueError` was raised.
 
+### Changed
+- Speed up `mesh.merge_duplicate_points()` by remapping all cell indices at once (#1406).
+
 ## [12.8.0] - 2026-12-29
 
 ### Added

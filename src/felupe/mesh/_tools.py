@@ -897,16 +897,8 @@ def merge_duplicate_points(points, cells, cell_type, decimals=None):
         axis=0,
     )
 
-    original = np.arange(len(points))
-
-    mask = inverse.ravel() != original
-    find = original[mask]
-    replace = inverse[mask]
-
-    cells_new = cells.copy()
-
-    for i, j in zip(find, replace):
-        cells_new[cells == i] = j
+    # map the old to the new point indices
+    cells_new = inverse.ravel()[cells].astype(cells.dtype, copy=False)
 
     return points_new, cells_new, cell_type
 

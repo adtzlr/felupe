@@ -306,6 +306,21 @@ def test_concatenate_stack():
     assert n.ncells == p.ncells
 
 
+@pytest.mark.parametrize("dtype", [np.int32, np.int64, np.uint32])
+def test_merge_duplicate_points(dtype):
+    left = fem.Rectangle(n=3)
+    right = fem.Rectangle(a=(1, 0), b=(2, 1), n=3)
+    mesh = fem.MeshContainer([left, right]).stack()
+    mesh.cells = mesh.cells.astype(dtype)
+
+    merged = mesh.merge_duplicate_points()
+
+    assert merged.npoints == mesh.npoints - 3  # shared edge
+    assert merged.cells.shape == mesh.cells.shape
+    assert merged.cells.dtype == mesh.cells.dtype
+    assert np.array_equal(merged.points[merged.cells], mesh.points[mesh.cells])
+
+
 def test_grid():
     m = fem.Rectangle(b=(10, 3), n=(4, 5))
 

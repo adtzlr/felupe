@@ -150,6 +150,16 @@ def test_math():
     fem.math.rotate_points(np.eye(2), angle_deg=45, axis=1, center=[0.5, 0.5])
 
 
+def test_svd_singular_values():
+    a = np.random.default_rng(7).uniform(-1, 1, size=(3, 2, 5, 4))
+
+    for A in [a, a[..., 0, 0]]:
+        S = fem.math.svd(A, compute_uv=False)
+
+        assert S.shape == (2, *A.shape[2:])
+        assert np.allclose(S, fem.math.svd(A).S)
+
+
 def test_math_linsteps():
     steps = fem.math.linsteps([0, 1], num=10)
     assert len(steps) == 11
@@ -593,6 +603,7 @@ def test_solve_broadcast():
 if __name__ == "__main__":
     test_math()
     test_math_field()
+    test_svd_singular_values()
     test_math_linsteps()
     test_inplane()
     test_einsum_chunks_errors()

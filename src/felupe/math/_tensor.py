@@ -942,12 +942,17 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
     """
 
     SVDResult = namedtuple("SVDResult", ["U", "S", "Vh"])
-    U, S, Vh = np.linalg.svd(
+    res = np.linalg.svd(
         np.einsum("ij...->...ij", a),
         full_matrices=full_matrices,
         compute_uv=compute_uv,
         hermitian=hermitian,
     )
+
+    if not compute_uv:
+        return np.einsum("...a->a...", res)
+
+    U, S, Vh = res
 
     return SVDResult(
         U=np.einsum("...ij->ij...", U),

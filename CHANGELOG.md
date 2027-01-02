@@ -9,6 +9,9 @@ All notable changes to this project, starting from the latest release, will be d
 ### Changed
 - Speed up `mesh.merge_duplicate_points()` by remapping all cell indices at once (#1406).
 
+### Fixed
+- Fix `math.svd(a, compute_uv=False)`, which returns the singular values. Before, a `ValueError` was raised.
+
 ## [12.8.0] - 2026-12-29
 
 ### Added
